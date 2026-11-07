@@ -1,4 +1,13 @@
 "use client";
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Defines the /login page for the admin application.
+ * Why: It makes this interface available through the application router.
+ * Uses or links to: janco-admin/app/dashboard/page.tsx, janco-admin/lib/auth.ts.
+ * Imported or linked from: janco-admin/lib/api.ts, janco-admin/lib/auth.ts.
+ * Entry point: Framework-discovered Next.js entry point.
+ */
+
 
 import { Suspense, useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";

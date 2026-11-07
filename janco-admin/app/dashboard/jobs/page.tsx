@@ -1,4 +1,13 @@
 "use client";
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Defines the /dashboard/jobs page for the admin application.
+ * Why: It makes this interface available through the application router.
+ * Uses or links to: janco-admin/components/ui/Badge.tsx, janco-admin/components/ui/Skeleton.tsx, janco-admin/components/ui/SlideOver.tsx, janco-admin/hooks/useJobs.ts, janco-admin/lib/api.ts, janco-admin/lib/utils.ts.
+ * Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+ * Entry point: Framework-discovered Next.js entry point.
+ */
+
 
 import { useState, useCallback } from "react";
 import { useJobs, useJob, useUpdateJobStatus, useUpdatePaymentStatus } from "@/hooks/useJobs";

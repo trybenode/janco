@@ -1,4 +1,13 @@
 "use client";
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Defines the /dashboard/analytics page for the admin application.
+ * Why: It makes this interface available through the application router.
+ * Uses or links to: janco-admin/components/charts/RatingDistribution.tsx, janco-admin/components/charts/ServicePieChart.tsx, janco-admin/components/ui/Badge.tsx, janco-admin/components/ui/Skeleton.tsx, janco-admin/components/ui/StatCard.tsx, janco-admin/hooks/useJanitors.ts, janco-admin/hooks/useStats.ts, janco-admin/lib/utils.ts.
+ * Imported or linked from: janco-admin/app/dashboard/page.tsx.
+ * Entry point: Framework-discovered Next.js entry point.
+ */
+
 
 import { useGrowthMetrics, useAlerts, useRevenueData } from "@/hooks/useStats";
 import { useActiveJanitors } from "@/hooks/useJanitors";
