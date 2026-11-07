@@ -1,3 +1,12 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Defines the /api/auth/login HTTP route handler for the admin application.
+ * Why: It makes this interface available through the application router.
+ * Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+ * Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+ * Entry point: Framework-discovered Next.js entry point.
+ */
+
 import { NextRequest, NextResponse } from "next/server";
 
 const API_URL = process.env.API_URL ?? "http://localhost:8000";
