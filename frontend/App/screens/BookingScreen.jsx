@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Collects service, space, schedule, and review details for a mobile booking.
+ * Why: It provides a navigable screen in the mobile experience.
+ * Uses or links to: frontend/App/components/ui/AppButton.jsx, frontend/App/components/ui/AppCard.jsx, frontend/App/components/ui/AppInput.jsx, frontend/App/components/ui/AppText.jsx, frontend/App/components/ui/DatePickerField.jsx, frontend/App/components/ui/ScreenWrapper.jsx, frontend/App/components/ui/TimePickerField.jsx, frontend/App/constants/services.js; 3 more in docs/file-inventory.md.
+ * Imported or linked from: frontend/App/navigation/TabNavigator.jsx.
+ */
+
 import React, { useState, useEffect } from 'react';
 import { View, Pressable } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
@@ -56,10 +64,10 @@ export default function BookingScreen({ route }) {
   const [toilets, setToilets]       = useState('');
   const [kitchens, setKitchens]     = useState('');
   const [extras, setExtras]         = useState({
-    windowCleaning: false,
-    ceilingFan: false,
-    stoveCleaning: false,
-    carpetCleaning: false,
+    window_cleaning: false,
+    ceiling_fan: false,
+    oven: false,
+    carpet_cleaning: false,
     refrigerator: false,
   });
 
@@ -344,10 +352,10 @@ export default function BookingScreen({ route }) {
                 Add-ons (extra charge applies)
               </AppText>
               {[
-                { key: 'windowCleaning', label: 'Window Cleaning' },
-                { key: 'ceilingFan',     label: 'Ceiling Fan Cleaning' },
-                { key: 'stoveCleaning',  label: 'Stove / Cooker Deep Clean' },
-                { key: 'carpetCleaning', label: 'Carpet / Rug Cleaning' },
+                { key: 'window_cleaning', label: 'Window Cleaning' },
+                { key: 'ceiling_fan',     label: 'Ceiling Fan Cleaning' },
+                { key: 'oven',            label: 'Oven / Cooker Deep Clean' },
+                { key: 'carpet_cleaning', label: 'Carpet / Rug Cleaning' },
                 { key: 'refrigerator',   label: 'Refrigerator Cleaning' },
               ].map(({ key, label }) => (
                 <View key={key} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm }}>

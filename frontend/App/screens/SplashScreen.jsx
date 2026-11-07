@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Renders the splash screen in the Expo mobile application.
+ * Why: It provides a navigable screen in the mobile experience.
+ * Uses or links to: frontend/App/components/ui/AppText.jsx, frontend/App/constants/theme/ThemeContext.js, frontend/assets/logo.png.
+ * Imported or linked from: frontend/App/navigation/RootNavigator.jsx.
+ */
+
 /**
  * SplashScreen — Sprint 3 rebuild.
  *

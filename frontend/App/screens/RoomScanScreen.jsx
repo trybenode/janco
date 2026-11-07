@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Renders the room scan screen in the Expo mobile application.
+ * Why: It provides a navigable screen in the mobile experience.
+ * Uses or links to: frontend/App/components/ui/AppButton.jsx, frontend/App/components/ui/AppCard.jsx, frontend/App/components/ui/AppText.jsx, frontend/App/components/ui/ScreenWrapper.jsx, frontend/App/constants/theme/ThemeContext.js, frontend/App/constants/theme/index.js, frontend/api/roomScanApi.js.
+ * Imported or linked from: frontend/App/navigation/RootNavigator.jsx.
+ */
+
 /**
  * RoomScanScreen — AI-powered room scanning with camera.
  *
