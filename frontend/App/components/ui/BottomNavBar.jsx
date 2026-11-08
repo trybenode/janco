@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the bottom nav bar interface component for the Expo mobile application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: frontend/App/components/ui/AppText.jsx, frontend/App/constants/theme/ThemeContext.js.
+ * Imported or linked from: frontend/App/components/ui/ScreenWrapper.jsx.
+ */
+
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the app input interface component for the Expo mobile application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: frontend/App/constants/theme/ThemeContext.js, frontend/App/constants/theme/index.js.
+ * Imported or linked from: frontend/App/screens/BookingScreen.jsx, frontend/App/screens/Janitor/JanitorRegistrationScreen.jsx, frontend/App/screens/Janitor/VerificationScreen.jsx, frontend/App/screens/ProfileScreen.jsx, frontend/App/screens/auth/ForgetPasswordScreen.jsx, frontend/App/screens/auth/LoginScreen.jsx, frontend/App/screens/auth/RegistrationScreen.jsx, frontend/App/screens/auth/SignupScreen.jsx; 1 more in docs/file-inventory.md.
+ */
+
 /**
  * AppInput — MD3 outlined text field.
  *

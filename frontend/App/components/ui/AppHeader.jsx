@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the app header interface component for the Expo mobile application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: frontend/App/components/ui/AppText.jsx, frontend/App/constants/theme/ThemeContext.js, frontend/App/constants/theme/index.js.
+ * Imported or linked from: frontend/App/components/ui/ScreenWrapper.jsx, frontend/App/screens/Janitor/VerificationScreen.jsx.
+ */
+
 import React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';

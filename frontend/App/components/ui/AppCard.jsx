@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the app card interface component for the Expo mobile application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: frontend/App/constants/theme/ThemeContext.js.
+ * Imported or linked from: frontend/App/screens/BookingHistoryScreen.jsx, frontend/App/screens/BookingScreen.jsx, frontend/App/screens/HomeScreen.jsx, frontend/App/screens/Janitor/JanitorDashBoardScreen.jsx, frontend/App/screens/Janitor/JanitorRegistrationScreen.jsx, frontend/App/screens/Janitor/JanitorScheduleScreen.jsx, frontend/App/screens/Janitor/VerificationScreen.jsx, frontend/App/screens/JobStatusScreen.jsx; 5 more in docs/file-inventory.md.
+ */
+
 /**
  * AppCard — MD3 elevated card with optional press handler.
  *

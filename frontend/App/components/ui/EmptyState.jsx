@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the empty state interface component for the Expo mobile application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: frontend/App/components/ui/AppButton.jsx, frontend/App/components/ui/AppText.jsx, frontend/App/constants/theme/ThemeContext.js.
+ * Imported or linked from: frontend/App/screens/BookingHistoryScreen.jsx, frontend/App/screens/Janitor/JanitorDashBoardScreen.jsx, frontend/App/screens/Janitor/JanitorScheduleScreen.jsx, frontend/App/screens/NearbyJanitorsScreen.jsx.
+ */
+
 /**
  * EmptyState — shown when a list returns zero items.
  *
