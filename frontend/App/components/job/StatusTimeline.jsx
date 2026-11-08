@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the status timeline interface component for the Expo mobile application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: frontend/App/components/ui/AppText.jsx, frontend/App/constants/theme/ThemeContext.js.
+ * Imported or linked from: frontend/App/screens/JobStatusScreen.jsx.
+ */
+
 /**
  * StatusTimeline — reusable vertical timeline for job status.
  *

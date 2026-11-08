@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the app content interface component for the Expo mobile application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: frontend/App/constants/theme/ThemeContext.js, frontend/App/navigation/RootNavigator.jsx, frontend/App/store/authStore.js, frontend/assets/fonts/Chewy-Regular.ttf, frontend/assets/fonts/Quicksand-Bold.ttf, frontend/assets/fonts/Quicksand-Medium.ttf, frontend/assets/fonts/Quicksand-Regular.ttf.
+ * Imported or linked from: frontend/App.jsx.
+ */
+
 // AppContent.js
 import { useEffect } from "react";
 import useAuthStore from "../store/authStore";

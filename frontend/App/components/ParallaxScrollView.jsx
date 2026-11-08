@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the parallax scroll view interface component for the Expo mobile application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: frontend/App/components/ThemedView.jsx, frontend/App/components/ui/TabBarBackground.jsx, frontend/App/hooks/useColorScheme.js.
+ * Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+ */
+
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, {
