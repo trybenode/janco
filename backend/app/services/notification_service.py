@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Notification Service.
+# Why: It keeps business workflows separate from HTTP handlers.
+# Uses or links to: backend/app/config.py, backend/app/db/pool.py, backend/app/repositories/__init__.py, backend/app/repositories/user_repo.py, backend/app/security/input.py, backend/app/services/__init__.py, backend/app/services/email_service.py, backend/app/services/sms_service.py.
+# Imported or linked from: backend/app/routes/admin_routes.py, backend/app/routes/auth_routes.py, backend/app/services/booking_service.py, backend/app/services/payment_service.py, backend/app/services/reminder_service.py.
+
 """
 Notification Service.
 
@@ -17,12 +23,16 @@ sending them to FCM.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import uuid as _uuid
 from typing import Any
 
 from app.db.pool import get_pool
+from app.config import settings
+from app.repositories import user_repo
+from app.security.input import safe_internal_path
 from app.services import email_service, sms_service
 
 logger = logging.getLogger(__name__)
@@ -72,7 +82,6 @@ async def send_push(
     Returns:
         Dict with ``sent`` (bool) and ``message``.
     """
-    # Look up push token
     import uuid as _uuid
     pool = get_pool()
     async with pool.acquire() as conn:
@@ -80,18 +89,26 @@ async def send_push(
             "SELECT push_token, full_name FROM profiles WHERE id = $1",
             _uuid.UUID(str(user_id)),
         )
+    subscriptions = await user_repo.get_active_web_push_subscriptions(user_id)
+    if not row or (not row["push_token"] and not subscriptions):
+        return {"sent": False, "message": "No push subscription registered."}
 
-    if not row or not row["push_token"]:
-        return {"sent": False, "message": "No push token registered."}
-
-    push_token = row["push_token"]
+    push_token = row["push_token"] if row else None
+    safe_data = dict(data or {})
+    safe_data["url"] = safe_internal_path(safe_data.get("url", "/portal"))
 
     if USE_MOCK:
         # Log instead of sending
         logger.info("[MOCK PUSH] To: %s | Title: %s | Body: %s", user_id, title, body)
         return {"sent": True, "message": "Mock notification logged."}
 
-    return await _send_expo_push(push_token, title, body, data)
+    sends = []
+    if push_token:
+        sends.append(_send_expo_push(push_token, title, body, safe_data))
+    sends.extend(_send_web_push(subscription, title, body, safe_data) for subscription in subscriptions)
+    results = await asyncio.gather(*sends, return_exceptions=True)
+    successful = sum(1 for result in results if isinstance(result, dict) and result.get("sent"))
+    return {"sent": successful > 0, "message": f"Notification delivered to {successful} subscription(s)."}
 
 
 async def notify_job_status_change(
@@ -387,6 +404,45 @@ async def register_push_token(user_id: str, push_token: str) -> dict:
     return {"message": "Push token registered."}
 
 
+async def _send_web_push(
+    subscription: dict,
+    title: str,
+    body: str,
+    data: dict[str, Any],
+) -> dict[str, Any]:
+    """Send one Web Push notification and retire expired subscriptions."""
+    if not settings.WEB_PUSH_VAPID_PRIVATE_KEY or not settings.WEB_PUSH_VAPID_SUBJECT:
+        return {"sent": False, "message": "Web Push is not configured."}
+    try:
+        from pywebpush import WebPushException, webpush
+    except ImportError:
+        logger.error("Web Push is configured but pywebpush is not installed.")
+        return {"sent": False, "message": "Web Push provider unavailable."}
+
+    payload = json.dumps({"title": title[:120], "body": body[:500], "tag": data.get("type", "janco-update"), "data": data})
+    try:
+        await asyncio.to_thread(
+            webpush,
+            subscription_info={
+                "endpoint": subscription["endpoint"],
+                "keys": {"p256dh": subscription["p256dh"], "auth": subscription["auth"]},
+            },
+            data=payload,
+            vapid_private_key=settings.WEB_PUSH_VAPID_PRIVATE_KEY,
+            vapid_claims={"sub": settings.WEB_PUSH_VAPID_SUBJECT},
+        )
+        return {"sent": True, "message": "Web Push sent."}
+    except WebPushException as exc:
+        response = getattr(exc, "response", None)
+        if response is not None and getattr(response, "status_code", None) in {404, 410}:
+            await user_repo.deactivate_web_push_subscription(str(subscription["id"]))
+        logger.warning("Web Push delivery failed for subscription %s: %s", subscription.get("id"), type(exc).__name__)
+        return {"sent": False, "message": "Web Push delivery failed."}
+    except Exception:
+        logger.exception("Unexpected Web Push delivery failure for subscription %s", subscription.get("id"))
+        return {"sent": False, "message": "Web Push delivery failed."}
+
+
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
@@ -424,5 +480,6 @@ async def _send_expo_push(
             resp = await client.post(EXPO_PUSH_URL, json=payload)
             resp.raise_for_status()
             return {"sent": True, "message": "Notification sent."}
-    except Exception as e:
-        return {"sent": False, "message": f"Push failed: {str(e)}"}
+    except Exception:
+        logger.warning("Expo push delivery failed")
+        return {"sent": False, "message": "Push delivery failed."}

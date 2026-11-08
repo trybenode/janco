@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Payment Service — Paystack integration.
+# Why: It keeps business workflows separate from HTTP handlers.
+# Uses or links to: backend/app/config.py, backend/app/db/pool.py, backend/app/services/notification_service.py.
+# Imported or linked from: backend/app/routes/payment_routes.py.
+
 """
 Payment Service — Paystack integration.
 
@@ -107,7 +113,7 @@ async def initialize_transaction(
     try:
         resp = await _post("/transaction/initialize", payload)
     except httpx.HTTPStatusError as exc:
-        log.error("Paystack initialize failed: %s", exc.response.text)
+        log.error("Paystack initialize failed with status %s", exc.response.status_code)
         raise HTTPException(status_code=502, detail="Payment gateway error. Try again.")
 
     data = resp.get("data", {})
@@ -141,7 +147,7 @@ async def verify_transaction(reference: str) -> dict:
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 404:
             raise HTTPException(status_code=404, detail="Transaction not found.")
-        log.error("Paystack verify failed: %s", exc.response.text)
+        log.error("Paystack verify failed with status %s", exc.response.status_code)
         raise HTTPException(status_code=502, detail="Payment gateway error. Try again.")
 
     data = resp.get("data", {})
@@ -161,8 +167,8 @@ def validate_webhook_signature(raw_body: bytes, signature_header: str) -> bool:
     Returns False (rather than raising) so the route can return 400.
     """
     if not settings.PAYSTACK_WEBHOOK_SECRET:
-        log.warning("PAYSTACK_WEBHOOK_SECRET not set — skipping signature check")
-        return True  # Allow through in dev; block in prod by always setting the secret
+        log.warning("PAYSTACK_WEBHOOK_SECRET not set — webhook verification disabled")
+        return settings.APP_ENV != "production"
 
     expected = hmac.new(
         settings.PAYSTACK_WEBHOOK_SECRET.encode(),

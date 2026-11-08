@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Provides janitor business operations for the JANCO backend.
+# Why: It keeps business workflows separate from HTTP handlers.
+# Uses or links to: backend/app/db/pool.py, backend/app/engines/dispatch_engine.py, backend/app/repositories/__init__.py, backend/app/repositories/janitor_repo.py, backend/app/repositories/pricing_config.py.
+# Imported or linked from: backend/app/routes/janitor_routes.py, backend/tests/test_concurrency.py.
+
 """
 Janitor Service.
 
@@ -8,9 +14,96 @@ dispatch engine), profile retrieval, and availability toggling.
 from __future__ import annotations
 
 from fastapi import HTTPException
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+import uuid
 
 from app.engines.dispatch_engine import JanitorCandidate, dispatch
 from app.repositories import janitor_repo
+
+
+async def get_earnings(janitor_id: str) -> dict:
+    """Return server-calculated estimated earnings for one janitor."""
+    janitor = await janitor_repo.get_by_id(janitor_id)
+    if not janitor:
+        raise HTTPException(status_code=403, detail="Janitor access is required.")
+
+    from app.db.pool import get_pool
+    from app.repositories.pricing_config import load_config
+
+    local_now = datetime.now(ZoneInfo("Africa/Lagos"))
+    local_month_start = local_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    month_start = local_month_start.astimezone(timezone.utc)
+    pool = get_pool()
+    config = await load_config(pool)
+    commission_rate = min(max(float(config.get("platform_commission_rate", 0.2)), 0.0), 1.0)
+
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT
+              COALESCE(SUM(price) FILTER (
+                WHERE status = 'completed' AND payment_status = 'paid'
+                  AND completed_at >= $2
+              ), 0) AS month_gross,
+              COUNT(*) FILTER (
+                WHERE status = 'completed' AND payment_status = 'paid'
+                  AND completed_at >= $2
+              ) AS month_paid_jobs,
+              COALESCE(SUM(price) FILTER (
+                WHERE status = 'completed' AND payment_status IN ('unpaid', 'pending')
+                  AND completed_at >= $2
+              ), 0) AS month_pending_value,
+              COUNT(*) FILTER (
+                WHERE status = 'completed' AND payment_status IN ('unpaid', 'pending')
+                  AND completed_at >= $2
+              ) AS month_pending_jobs,
+              COALESCE(SUM(price) FILTER (
+                WHERE status = 'completed' AND payment_status = 'paid'
+              ), 0) AS lifetime_gross,
+              COUNT(*) FILTER (
+                WHERE status = 'completed' AND payment_status = 'paid'
+              ) AS lifetime_paid_jobs,
+              COALESCE(SUM(price) FILTER (
+                WHERE status = 'completed' AND payment_status IN ('unpaid', 'pending')
+              ), 0) AS lifetime_pending_value,
+              COUNT(*) FILTER (
+                WHERE status = 'completed' AND payment_status IN ('unpaid', 'pending')
+              ) AS lifetime_pending_jobs
+            FROM jobs
+            WHERE janitor_id = $1
+            """,
+            uuid.UUID(str(janitor_id)),
+            month_start,
+        )
+
+    def number(name: str) -> int:
+        return int(row[name] or 0)
+
+    def payable(gross: int) -> int:
+        return round(gross * (1 - commission_rate))
+
+    month_gross = number("month_gross")
+    lifetime_gross = number("lifetime_gross")
+    return {
+        "currency": "NGN",
+        "commission_rate": commission_rate,
+        "this_month": {
+            "completed_paid_jobs": number("month_paid_jobs"),
+            "gross_value": month_gross,
+            "estimated_earnings": payable(month_gross),
+            "pending_jobs": number("month_pending_jobs"),
+            "pending_value": number("month_pending_value"),
+        },
+        "lifetime": {
+            "completed_paid_jobs": number("lifetime_paid_jobs"),
+            "gross_value": lifetime_gross,
+            "estimated_earnings": payable(lifetime_gross),
+            "pending_jobs": number("lifetime_pending_jobs"),
+            "pending_value": number("lifetime_pending_value"),
+        },
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
 
 
 async def get_nearby_janitors(
@@ -95,6 +188,9 @@ async def get_nearby_janitors(
             "trust_tier": j_data.get("trust_tier"),
             "avg_rating": j_data.get("avg_rating"),
             "distance_km": scored.distance_km,
+            "completed_jobs": int(j_data.get("completed_jobs") or 0),
+            "service_types": j_data.get("service_types") or [],
+            "is_verified": bool(j_data.get("is_verified")),
             "dispatch_score": scored.score,
             "sub_scores": scored.sub_scores,
         })

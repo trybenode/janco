@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: SMS Service — Termii integration.
+# Why: It keeps business workflows separate from HTTP handlers.
+# Uses or links to: backend/app/config.py.
+# Imported or linked from: backend/app/services/notification_service.py.
+
 """
 SMS Service — Termii integration.
 
@@ -60,7 +66,9 @@ async def send_sms(phone: str, message: str) -> bool:
         return False
 
     if settings.SMS_MOCK or not settings.TERMII_API_KEY:
-        log.info("[SMS DEV MODE] To: %s | %s", to, message)
+        # Do not log message contents; notification copy may later include
+        # customer-specific location or other private booking details.
+        log.info("[SMS DEV MODE] SMS queued | recipient_suffix=%s", to[-4:])
         return True
 
     payload = {

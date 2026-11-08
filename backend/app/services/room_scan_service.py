@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Provides room scan business operations for the JANCO backend.
+# Why: It keeps business workflows separate from HTTP handlers.
+# Uses or links to: backend/app/db/pool.py, backend/app/engines/pricing_engine.py, backend/app/engines/room_scan_engine.py, backend/app/schema/scan_schema.py.
+# Imported or linked from: backend/app/routes/room_scan_routes.py.
+
 """
 Room Scan Service.
 

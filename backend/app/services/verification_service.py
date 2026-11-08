@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Coordinates Dojah identity and liveness checks and stores verification outcomes without ID numbers.
+# Why: It keeps business workflows separate from HTTP handlers.
+# Uses or links to: backend/app/config.py, backend/app/db/pool.py, backend/app/engines/trust_engine.py, backend/app/repositories/__init__.py, backend/app/repositories/janitor_repo.py.
+# Imported or linked from: backend/app/routes/verification_routes.py, backend/tests/test_verification_provider.py.
+
 """
 Verification Service.
 
@@ -17,6 +23,8 @@ the Dojah API responses.
 from __future__ import annotations
 
 import os
+import logging
+from urllib.parse import urlparse
 from datetime import datetime, timezone
 from typing import Any
 
@@ -25,6 +33,9 @@ from fastapi import HTTPException
 from app.db.pool import get_pool
 from app.engines.trust_engine import calculate_trust_score
 from app.repositories import janitor_repo
+from app.config import settings
+
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -35,6 +46,18 @@ DOJAH_BASE_URL = os.getenv("DOJAH_BASE_URL", "https://sandbox.dojah.io")
 USE_MOCK = os.getenv("DOJAH_MOCK", "true").lower() == "true"
 
 MAX_RETRIES = 3
+
+
+def _mock_allowed() -> bool:
+    if settings.APP_ENV.lower() in {"production", "staging"}:
+        if USE_MOCK or not DOJAH_APP_ID or not DOJAH_SECRET:
+            raise HTTPException(status_code=503, detail="Identity verification is not configured. Please contact support.")
+    if not USE_MOCK and (not DOJAH_APP_ID or not DOJAH_SECRET):
+        raise HTTPException(status_code=503, detail="Identity verification is not configured. Please contact support.")
+    provider_url = urlparse(DOJAH_BASE_URL)
+    if not USE_MOCK and (provider_url.scheme != "https" or not provider_url.hostname or (settings.APP_ENV.lower() == "production" and "sandbox" in provider_url.hostname.lower())):
+        raise HTTPException(status_code=503, detail="Identity verification is not configured. Please contact support.")
+    return USE_MOCK
 
 
 # ---------------------------------------------------------------------------
@@ -72,7 +95,10 @@ async def initiate_verification(
         )
 
     # Call Dojah (or mock)
-    if USE_MOCK:
+    mock = _mock_allowed()
+    if not mock:
+        raise HTTPException(status_code=409, detail="Use the current identity and selfie verification flow.")
+    if mock:
         dojah_ref = f"mock_{id_type}_{janitor_id[:8]}"
         lookup_result = {"match": True, "ref": dojah_ref}
     else:
@@ -127,7 +153,10 @@ async def submit_liveness(
         )
 
     # Call Dojah liveness (or mock)
-    if USE_MOCK:
+    mock = _mock_allowed()
+    if not mock:
+        raise HTTPException(status_code=409, detail="Use the current identity and selfie verification flow.")
+    if mock:
         liveness_pass = True
     else:
         liveness_pass = await _dojah_liveness_check(
@@ -142,22 +171,18 @@ async def submit_liveness(
         })
         raise HTTPException(status_code=400, detail="Liveness check failed. Please try again.")
 
-    # Mark fully verified
-    now = datetime.now(timezone.utc).isoformat()
-    await _upsert_verification_record(janitor_id, {
-        "status": "verified",
-        "verified_at": now,
-    })
+    return await _mark_verified(janitor_id)
 
-    # Update janitor record
+
+async def _mark_verified(janitor_id: str) -> dict[str, Any]:
+    # Mark fully verified only after the required checks have passed.
+    now = datetime.now(timezone.utc)
     import uuid as _uuid
     pool = get_pool()
     async with pool.acquire() as conn:
-        await conn.execute(
-            "UPDATE janitors SET is_verified = TRUE, verified_at = $1 WHERE id = $2",
-            datetime.fromisoformat(now),
-            _uuid.UUID(janitor_id),
-        )
+        async with conn.transaction():
+            await conn.execute("UPDATE verifications SET status = 'verified', verified_at = $1 WHERE janitor_id = $2", now, _uuid.UUID(janitor_id))
+            await conn.execute("UPDATE janitors SET is_verified = TRUE, verified_at = $1 WHERE id = $2", now, _uuid.UUID(janitor_id))
 
     # Recalculate trust score
     janitor = await janitor_repo.get_by_id(janitor_id)
@@ -173,6 +198,34 @@ async def submit_liveness(
         "status": "verified",
         "message": "Verification complete! Your profile now shows a verified badge.",
     }
+
+
+async def verify_identity_and_selfie(janitor_id: str, id_type: str, id_number: str, image_base64: str) -> dict[str, Any]:
+    """Verify the same live image for liveness and against the government ID photo."""
+    if id_type not in ("nin", "bvn"):
+        raise HTTPException(status_code=422, detail="Choose NIN or BVN.")
+    record = await _get_verification_record(janitor_id)
+    if record and record.get("status") == "verified":
+        return {"status": "verified", "message": "Your identity is already verified."}
+    if record and record.get("retry_count", 0) >= MAX_RETRIES:
+        raise HTTPException(status_code=409, detail="Maximum verification attempts exceeded. Please contact support.")
+    if _mock_allowed():
+        raise HTTPException(status_code=503, detail="Live identity verification is not configured. Please contact support.")
+    live_response = await _dojah_request("POST", "/api/v1/ml/liveness", json={"image": image_base64})
+    entity = live_response.get("entity") if isinstance(live_response, dict) else None
+    live = isinstance(entity, dict) and isinstance(entity.get("liveness"), dict) and entity["liveness"].get("liveness_check") is True
+    if live:
+        match_response = await _dojah_request("POST", f"/api/v1/kyc/{id_type}/verify", json={id_type: id_number, "selfie_image": image_base64})
+        match_entity = match_response.get("entity") if isinstance(match_response, dict) else None
+        match = isinstance(match_entity, dict) and isinstance(match_entity.get("selfie_verification"), dict) and match_entity["selfie_verification"].get("match") is True
+    else:
+        match = False
+    if not live or not match:
+        retries = (record.get("retry_count", 0) if record else 0) + 1
+        await _upsert_verification_record(janitor_id, {"status": "liveness_failed", "retry_count": retries})
+        raise HTTPException(status_code=400, detail="Identity or selfie verification did not pass. Please try again or contact support.")
+    await _upsert_verification_record(janitor_id, {"id_type": id_type, "dojah_ref": None, "status": "id_verified", "retry_count": record.get("retry_count", 0) if record else 0})
+    return await _mark_verified(janitor_id)
 
 
 async def get_verification_status(janitor_id: str) -> dict[str, Any]:
@@ -311,8 +364,9 @@ async def _dojah_request(method: str, path: str, json: dict | None = None, param
                 resp = await client.get(url, headers=headers, params=params)
             resp.raise_for_status()
             return resp.json()
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Dojah API error: {str(e)}")
+    except Exception as exc:
+        log.warning("Dojah request failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="Identity verification provider is unavailable.") from exc
 
 
 async def _get_verification_record_by_ref(dojah_ref: str) -> dict | None:
@@ -327,77 +381,6 @@ async def _get_verification_record_by_ref(dojah_ref: str) -> dict | None:
 
 
 async def handle_dojah_webhook(payload: dict) -> None:
-    """Handle incoming Dojah webhook/callback payload.
-
-    The provider may send different shapes; this handler attempts to
-    be tolerant: it extracts a reference ID, status, and verified_at
-    when available and updates the local verification record and
-    janitor row accordingly.
-    """
-    # Try common payload shapes
-    reference = None
-    if not isinstance(payload, dict):
-        return
-
-    # Common top-level fields
-    reference = payload.get("reference_id") or payload.get("reference")
-
-    # Nested entity
-    if not reference:
-        entity = payload.get("entity") or {}
-        reference = entity.get("reference_id") or entity.get("dojah_reference")
-
-    if not reference:
-        return
-
-    # Determine verified status
-    verified = False
-    verified_at = None
-    # Check common status fields
-    status_field = payload.get("status") or (payload.get("entity") or {}).get("status")
-    if isinstance(status_field, str) and status_field.lower() in ("verified", "success", "completed"):
-        verified = True
-
-    # Check liveness/face match nested
-    entity = payload.get("entity") or {}
-    liveness = entity.get("liveness") or entity.get("face") or {}
-    if isinstance(liveness, dict) and (liveness.get("match") or liveness.get("confidence", 0) >= 0.8):
-        verified = True
-        if liveness.get("verified_at"):
-            verified_at = liveness.get("verified_at")
-
-    # Fallback for explicit verified_at
-    if not verified_at:
-        verified_at = payload.get("verified_at") or entity.get("verified_at")
-
-    # Update verification record
-    record = await _get_verification_record_by_ref(reference)
-    if not record:
-        return
-
-    janitor_id = record.get("janitor_id")
-    update_data = {"status": "verified" if verified else "failed"}
-    if verified_at:
-        update_data["verified_at"] = verified_at
-
-    await _upsert_verification_record(janitor_id, {**update_data, "dojah_ref": reference})
-
-    # If verified, mark janitor and recalc trust
-    if verified and janitor_id:
-        import uuid as _uuid
-        pool = get_pool()
-        async with pool.acquire() as conn:
-            await conn.execute(
-                "UPDATE janitors SET is_verified = TRUE, verified_at = $1 WHERE id = $2",
-                datetime.fromisoformat(verified_at) if verified_at else datetime.now(timezone.utc),
-                _uuid.UUID(janitor_id),
-            )
-
-        janitor = await janitor_repo.get_by_id(janitor_id)
-        if janitor:
-            trust = calculate_trust_score(
-                is_verified=True,
-                punctuality_rate=janitor.get("punctuality_rate", 0.0),
-                avg_rating=janitor.get("avg_rating", 0.0),
-            )
-            await janitor_repo.update_trust_score(janitor_id, trust.score, trust.tier.value)
+    """Legacy callbacks cannot confirm both identity and liveness checks."""
+    # No verification state may be changed from an uncorrelated callback.
+    return None
