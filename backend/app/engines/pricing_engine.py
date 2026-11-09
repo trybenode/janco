@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Calculates server-authoritative cleaning, laundry, scan, extras, and transport prices.
+# Why: It keeps domain calculations reusable and testable.
+# Uses or links to: backend/app/catalog.py, backend/app/repositories/pricing_config.py.
+# Imported or linked from: backend/app/routes/janitor_routes.py, backend/app/routes/room_scan_routes.py, backend/app/schema/job_schema.py, backend/app/schema/scan_schema.py, backend/app/services/booking_service.py, backend/app/services/pricing_service.py, backend/app/services/room_scan_service.py, backend/tests/test_pricing_engine.py.
+
 """
 Pricing Engine — Pure Computation Module.
 
@@ -22,10 +28,14 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
 
+from app.catalog import EXTRA_DEFINITIONS, SERVICE_EXTRA_KEYS
+
 
 class ServiceType(str, Enum):
     HOUSE_CLEANING = "house_cleaning"
     DEEP_CLEANING = "deep_cleaning"
+    MOVE_IN_CLEANING = "move_in_cleaning"
+    POST_CONSTRUCTION = "post_construction"
     LAUNDRY = "laundry"
     FUMIGATION = "fumigation"
 
@@ -45,6 +55,10 @@ class PriceResult:
     surge_multiplier: float = 1.0
     transport_fee: int = 0
     raw_total: int = 0
+    base_amount: int = 0
+    extras_total: int = 0
+    duration_hours: float = 0
+    workers: int = 1
 
 
 # Module-level constants for backward compatibility with existing imports.
@@ -117,6 +131,8 @@ def calculate_standard_price(
     extras = extras or {}
     breakdown: list[str] = []
     subtotal = 0
+    base_subtotal = 0
+    extras_subtotal = 0
 
     stype = ServiceType(service_type)
     multiplier = _surge_multiplier(surge, config)
@@ -127,48 +143,51 @@ def calculate_standard_price(
         if rooms > 0:
             room_cost = rooms * room_rate
             subtotal += room_cost
+            base_subtotal += room_cost
             breakdown.append(f"{rooms} room(s) × ₦{room_rate:,}: ₦{room_cost:,}")
         if toilets > 0:
             toilet_cost = toilets * toilet_rate
             subtotal += toilet_cost
+            base_subtotal += toilet_cost
             breakdown.append(f"{toilets} toilet(s) × ₦{toilet_rate:,}: ₦{toilet_cost:,}")
-        for key, label, cfg_key in [
-            ("kitchen", "Kitchen", "kitchen_extra"),
-            ("living_room", "Living Room", "living_room_extra"),
-            ("window_cleaning", "Window Cleaning", "window_cleaning_extra"),
-        ]:
-            if extras.get(key):
-                rate = int(config.get(cfg_key, 0))
-                subtotal += rate
-                breakdown.append(f"+ {label}: ₦{rate:,}")
-
-    elif stype == ServiceType.DEEP_CLEANING:
+    elif stype in (ServiceType.DEEP_CLEANING, ServiceType.MOVE_IN_CLEANING, ServiceType.POST_CONSTRUCTION):
         deep_rate = int(config.get("deep_cleaning_room_rate", 3000))
+        if stype == ServiceType.MOVE_IN_CLEANING:
+            deep_rate = int(config.get("move_in_cleaning_room_rate", 4500))
+        if stype == ServiceType.POST_CONSTRUCTION:
+            deep_rate = int(config.get("post_construction_room_rate", 4500))
         room_cost = rooms * deep_rate
         subtotal = room_cost
-        breakdown.append(f"{rooms} room(s) × ₦{deep_rate:,} (deep): ₦{room_cost:,}")
+        base_subtotal = room_cost
+        label = "move-in" if stype == ServiceType.MOVE_IN_CLEANING else "post-construction" if stype == ServiceType.POST_CONSTRUCTION else "deep"
+        breakdown.append(f"{rooms} room(s) × ₦{deep_rate:,} ({label}): ₦{room_cost:,}")
 
     elif stype == ServiceType.LAUNDRY:
         per_item = int(config.get("laundry_per_item", 300))
         if clothes_count > 0:
             base = clothes_count * per_item
             subtotal += base
+            base_subtotal += base
             breakdown.append(f"{clothes_count} item(s) × ₦{per_item:,}: ₦{base:,}")
-        if extras.get("ironing"):
-            rate = int(config.get("laundry_ironing", 500))
-            cost = clothes_count * rate
-            subtotal += cost
-            breakdown.append(f"+ Ironing: ₦{cost:,}")
-        if extras.get("delicates"):
-            rate = int(config.get("laundry_delicates", 100))
-            cost = clothes_count * rate
-            subtotal += cost
-            breakdown.append(f"+ Delicates Surcharge: ₦{cost:,}")
-
     elif stype == ServiceType.FUMIGATION:
         flat = int(config.get("fumigation_flat", 10000))
         subtotal = flat
+        base_subtotal = flat
         breakdown.append(f"Fumigation Service: ₦{flat:,}")
+
+    # Extras are catalog entries configured on the backend. Keeping this in a
+    # single pass ensures every supported service contributes extras_total.
+    for key, enabled in extras.items():
+        if not enabled or key not in SERVICE_EXTRA_KEYS.get(stype.value, ()):
+            continue
+        definition = EXTRA_DEFINITIONS[key]
+        unit_price = int(config.get(definition["config_key"], 0))
+        cost = unit_price * clothes_count if definition["pricing_mode"] == "per_item" else unit_price
+        if cost <= 0:
+            continue
+        subtotal += cost
+        extras_subtotal += cost
+        breakdown.append(f"+ {definition['label']}: ₦{cost:,}")
 
     total = int(subtotal * multiplier)
     if multiplier != 1.0:
@@ -186,6 +205,10 @@ def calculate_standard_price(
         surge_multiplier=multiplier,
         transport_fee=transport_fee,
         raw_total=total,
+        base_amount=int(base_subtotal * multiplier),
+        extras_total=int(extras_subtotal * multiplier),
+        duration_hours=max(1.0, round((rooms * 0.8) + (toilets * 0.5) + (2.0 if stype in (ServiceType.DEEP_CLEANING, ServiceType.MOVE_IN_CLEANING, ServiceType.POST_CONSTRUCTION) else 1.0), 1)),
+        workers=2 if rooms + toilets >= 7 else 1,
     )
 
 
@@ -241,6 +264,10 @@ def calculate_scan_price(
         surge_multiplier=multiplier,
         transport_fee=transport_fee,
         raw_total=total,
+        base_amount=int(subtotal * multiplier),
+        extras_total=0,
+        duration_hours=max(1.0, round(area_m2 / 30, 1)),
+        workers=2 if area_m2 >= 120 else 1,
     )
 
 

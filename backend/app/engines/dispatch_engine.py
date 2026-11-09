@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Dispatch Engine — Multi-Objective Worker Assignment.
+# Why: It keeps domain calculations reusable and testable.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: backend/app/services/janitor_service.py, backend/tests/test_dispatch_engine.py.
+
 """
 Dispatch Engine — Multi-Objective Worker Assignment.
 

@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Room Scan Engine — Pure Computation Module.
+# Why: It keeps domain calculations reusable and testable.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: backend/app/services/room_scan_service.py, backend/app/services/scan_session_service.py, backend/tests/test_room_scan_engine.py.
+
 """
 Room Scan Engine — Pure Computation Module.
 
