@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Provides admin HTTP endpoints for the JANCO backend.
+# Why: It exposes server capabilities through the HTTP API.
+# Uses or links to: backend/app/db/pool.py, backend/app/db/redis.py, backend/app/middleware/auth.py, backend/app/repositories/__init__.py, backend/app/repositories/janitor_repo.py, backend/app/repositories/job_repo.py, backend/app/repositories/pricing_config.py, backend/app/repositories/user_repo.py; 7 more in docs/file-inventory.md.
+# Imported or linked from: backend/app/main.py.
+
 """
 Admin Routes.
 
@@ -30,7 +36,7 @@ import json
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from typing import Optional
 
@@ -42,6 +48,8 @@ from app.repositories import janitor_repo
 from app.repositories.pricing_config import KNOWN_KEYS, load_config, update_config
 from app.services import email_service, notification_service
 from app.utils.security import hash_password
+from app.security.input import StrictModel, normalize_plain_text, validate_email, validate_iso_date, validate_phone
+from app.schema.waitlist_schema import WaitlistStatusPatch
 
 _STATS_CACHE_KEY = "janco:admin_stats"
 _STATS_CACHE_TTL = 60  # seconds
@@ -49,7 +57,7 @@ _STATS_CACHE_TTL = 60  # seconds
 router = APIRouter(prefix="/admin", tags=["Admin"])
 
 
-class JobStatusPatch(BaseModel):
+class JobStatusPatch(StrictModel):
     """Payload for updating a job's status from the admin panel."""
     status: str
 
@@ -62,7 +70,7 @@ class JobStatusPatch(BaseModel):
         return v
 
 
-class JobPaymentPatch(BaseModel):
+class JobPaymentPatch(StrictModel):
     """Payload for updating a job's payment status from the admin panel."""
     payment_status: str
 
@@ -75,13 +83,25 @@ class JobPaymentPatch(BaseModel):
         return v
 
 
-class ApplicationReview(BaseModel):
+class ApplicationReview(StrictModel):
     """Payload for approving or rejecting a janitor application."""
     status: str  # 'approved' or 'rejected'
-    notes: str = ""
+    notes: str = Field("", max_length=1000)
+
+    @field_validator("status")
+    @classmethod
+    def valid_review_status(cls, value: str) -> str:
+        if value not in {"approved", "rejected"}:
+            raise ValueError("Review status must be approved or rejected.")
+        return value
+
+    @field_validator("notes")
+    @classmethod
+    def valid_notes(cls, value: str) -> str:
+        return normalize_plain_text(value, max_length=1000, multiline=True, allow_empty=True)
 
 
-class PricingConfigUpdate(BaseModel):
+class PricingConfigUpdate(StrictModel):
     """Payload for updating one or more pricing config keys."""
     updates: dict[str, float]
 
@@ -100,13 +120,23 @@ class PricingConfigUpdate(BaseModel):
         return v
 
 
-class UserProfilePatch(BaseModel):
+class UserProfilePatch(StrictModel):
     """Payload for updating a user's profile fields from the admin panel."""
-    full_name: Optional[str] = None
-    phone: Optional[str] = None
+    full_name: Optional[str] = Field(None, min_length=1, max_length=80)
+    phone: Optional[str] = Field(None, min_length=7, max_length=20)
+
+    @field_validator("full_name")
+    @classmethod
+    def valid_name(cls, value: str | None) -> str | None:
+        return normalize_plain_text(value, max_length=80) if value is not None else None
+
+    @field_validator("phone")
+    @classmethod
+    def valid_phone_number(cls, value: str | None) -> str | None:
+        return validate_phone(value) if value is not None else None
 
 
-class SuspendAction(BaseModel):
+class SuspendAction(StrictModel):
     """Payload for suspending or reactivating a user account."""
     is_active: bool  # False = suspend, True = reactivate
 
@@ -114,11 +144,11 @@ class SuspendAction(BaseModel):
 _ADMIN_LEVELS = {"super_admin", "admin", "viewer"}
 
 
-class AdminCreate(BaseModel):
+class AdminCreate(StrictModel):
     """Payload for creating a new admin account."""
-    email: str
-    password: str
-    full_name: str
+    email: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=8, max_length=128)
+    full_name: str = Field(..., min_length=1, max_length=80)
     level: str = "admin"  # super_admin | admin | viewer
 
     @field_validator("password")
@@ -126,6 +156,16 @@ class AdminCreate(BaseModel):
     def strong_password(cls, v: str) -> str:
         from app.schema.user_schema import _validate_password_strength
         return _validate_password_strength(v)
+
+    @field_validator("email")
+    @classmethod
+    def valid_email(cls, value: str) -> str:
+        return validate_email(value)
+
+    @field_validator("full_name")
+    @classmethod
+    def valid_name(cls, value: str) -> str:
+        return normalize_plain_text(value, max_length=80)
 
     @field_validator("level")
     @classmethod
@@ -135,7 +175,7 @@ class AdminCreate(BaseModel):
         return v
 
 
-class AdminLevelPatch(BaseModel):
+class AdminLevelPatch(StrictModel):
     """Payload for changing an existing admin's authorization tier."""
     level: str
 
@@ -151,20 +191,25 @@ _BROADCAST_CHANNELS = {"email", "push", "both"}
 _BROADCAST_AUDIENCES = {"all_customers", "all_janitors", "all_users", "specific_user"}
 
 
-class BroadcastCreate(BaseModel):
+class BroadcastCreate(StrictModel):
     """Payload for sending a broadcast email and/or push notification."""
     channel: str          # email | push | both
     audience: str         # all_customers | all_janitors | all_users | specific_user
     target_id: Optional[str] = None   # required when audience == specific_user
-    subject: Optional[str] = None     # required when channel includes email
-    body: str
+    subject: Optional[str] = Field(None, max_length=160)     # required when channel includes email
+    body: str = Field(..., min_length=1, max_length=5000)
 
     @field_validator("channel")
     @classmethod
     def validate_channel(cls, v: str) -> str:
         if v not in _BROADCAST_CHANNELS:
             raise ValueError(f"channel must be one of {sorted(_BROADCAST_CHANNELS)}")
-        return v
+        return normalize_plain_text(v, max_length=5000, multiline=True)
+
+    @field_validator("subject")
+    @classmethod
+    def validate_subject(cls, value: str | None) -> str | None:
+        return normalize_plain_text(value, max_length=160) if value else None
 
     @field_validator("audience")
     @classmethod
@@ -192,19 +237,24 @@ class BroadcastCreate(BaseModel):
 _EXPENSE_CATEGORIES = {"marketing", "salary", "operations", "refund", "other"}
 
 
-class ExpenseCreate(BaseModel):
+class ExpenseCreate(StrictModel):
     """Payload for recording a manual expense in the financial ledger."""
     category: str
-    description: str
-    amount: int           # Naira, same unit as jobs.price
-    incurred_on: Optional[str] = None   # ISO date 'YYYY-MM-DD'; defaults to today
+    description: str = Field(..., min_length=1, max_length=500)
+    amount: int = Field(..., gt=0, le=100_000_000)           # Naira, same unit as jobs.price
+    incurred_on: Optional[str] = Field(None, max_length=10)   # ISO date 'YYYY-MM-DD'; defaults to today
 
     @field_validator("category")
     @classmethod
     def validate_category(cls, v: str) -> str:
         if v not in _EXPENSE_CATEGORIES:
             raise ValueError(f"category must be one of {sorted(_EXPENSE_CATEGORIES)}")
-        return v
+        return normalize_plain_text(v, max_length=500)
+
+    @field_validator("incurred_on")
+    @classmethod
+    def valid_date(cls, value: str | None) -> str | None:
+        return validate_iso_date(value) if value else None
 
     @field_validator("amount")
     @classmethod
@@ -221,22 +271,47 @@ class ExpenseCreate(BaseModel):
         return v
 
 
-class JanitorCreate(BaseModel):
+class JanitorCreate(StrictModel):
     """Payload for admin-side janitor account creation (auto-approved)."""
-    email: str
-    password: str
-    full_name: str
-    phone: str
-    address: str
-    service_types: list[str]
-    experience: str = ""
-    bio: str = ""
+    email: str = Field(..., min_length=3, max_length=254)
+    password: str = Field(..., min_length=8, max_length=128)
+    full_name: str = Field(..., min_length=1, max_length=80)
+    phone: str = Field(..., min_length=7, max_length=20)
+    address: str = Field(..., min_length=1, max_length=300)
+    service_types: list[str] = Field(..., min_length=1, max_length=10)
+    experience: str = Field("", max_length=1000)
+    bio: str = Field("", max_length=1000)
 
     @field_validator("password")
     @classmethod
     def strong_password(cls, v: str) -> str:
         from app.schema.user_schema import _validate_password_strength
         return _validate_password_strength(v)
+
+    @field_validator("email")
+    @classmethod
+    def valid_email(cls, value: str) -> str:
+        return validate_email(value)
+
+    @field_validator("full_name")
+    @classmethod
+    def valid_name(cls, value: str) -> str:
+        return normalize_plain_text(value, max_length=80)
+
+    @field_validator("phone")
+    @classmethod
+    def valid_phone_number(cls, value: str) -> str:
+        return validate_phone(value)
+
+    @field_validator("address")
+    @classmethod
+    def valid_address(cls, value: str) -> str:
+        return normalize_plain_text(value, max_length=300)
+
+    @field_validator("experience", "bio")
+    @classmethod
+    def valid_profile_text(cls, value: str) -> str:
+        return normalize_plain_text(value, max_length=1000, multiline=True, allow_empty=True)
 
 
 def _require_admin(role_info: dict):
@@ -1786,3 +1861,71 @@ async def delete_expense(
     if not row:
         raise HTTPException(status_code=404, detail="Expense not found.")
     return {"message": "Expense deleted.", "expense_id": expense_id}
+
+
+@router.get("/waitlist")
+async def list_waitlist(
+    entry_type: str | None = Query(None, pattern="^(customer|janitor)$"),
+    status: str | None = Query(None, pattern="^(new|contacted|converted|archived)$"),
+    page: int = Query(1, ge=1, le=10000),
+    limit: int = Query(50, ge=1, le=100),
+    role_info: dict = Depends(get_current_user_with_role),
+):
+    """Review public waitlist interest without exposing it to non-admins."""
+    _require_admin(role_info)
+    clauses: list[str] = []
+    values: list[object] = []
+    if entry_type:
+        values.append(entry_type)
+        clauses.append(f"entry_type = ${len(values)}")
+    if status:
+        values.append(status)
+        clauses.append(f"status = ${len(values)}")
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    limit_position = len(values) + 1
+    offset_position = len(values) + 2
+    values.extend([limit, (page - 1) * limit])
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            f"""SELECT entry_id::text, entry_type, first_name, last_name, email, phone,
+                       state_of_origin, lga, residential_address, service_types,
+                       experience_range, bio, has_own_equipment, consent,
+                       consent_version, source, status, created_at, updated_at,
+                       COUNT(*) OVER() AS total_count
+                FROM waitlist_entries {where}
+                ORDER BY created_at DESC LIMIT ${limit_position} OFFSET ${offset_position}""",
+            *values,
+        )
+    items = [dict(row) for row in rows]
+    total = int(items[0].pop("total_count")) if items else 0
+    for item in items:
+        item["created_at"] = item["created_at"].isoformat()
+        item["updated_at"] = item["updated_at"].isoformat()
+    return {"entries": items, "count": total, "page": page, "limit": limit}
+
+
+@router.patch("/waitlist/{entry_id}")
+async def update_waitlist(
+    entry_id: str,
+    payload: WaitlistStatusPatch,
+    role_info: dict = Depends(get_current_user_with_role),
+):
+    """Update a waitlist lead's lifecycle status."""
+    _require_write_admin(role_info)
+    try:
+        parsed_id = uuid.UUID(entry_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid waitlist entry id.") from exc
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """UPDATE waitlist_entries SET status = $2, updated_at = NOW()
+               WHERE entry_id = $1
+               RETURNING entry_id::text, status""",
+            parsed_id,
+            payload.status,
+        )
+    if not row:
+        raise HTTPException(status_code=404, detail="Waitlist entry not found.")
+    return {"entry_id": row["entry_id"], "status": row["status"]}

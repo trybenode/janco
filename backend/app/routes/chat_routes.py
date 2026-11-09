@@ -1,3 +1,10 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Exposes authorized HTTP and WebSocket job chat, including completed-job sending restrictions.
+# Why: It exposes server capabilities through the HTTP API.
+# Uses or links to: backend/app/db/redis.py, backend/app/middleware/auth.py, backend/app/repositories/__init__.py, backend/app/repositories/job_repo.py, backend/app/repositories/message_repo.py, backend/app/schema/chat_schema.py, backend/app/security/input.py, backend/app/utils/security.py.
+# Imported or linked from: backend/app/main.py, backend/tests/test_chat_completion.py.
+# API clients: frontend/api/chatApi.js, web/lib/api.ts.
+
 """
 Chat Routes — HTTP + WebSocket endpoints.
 
@@ -32,8 +39,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
+import uuid
+from datetime import datetime
 from contextlib import suppress
-from typing import Dict, List
+from typing import Dict, List, Literal
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect
@@ -42,12 +52,22 @@ from app.db.redis import get_redis
 from app.middleware.auth import get_current_user
 from app.repositories import job_repo, message_repo
 from app.schema.chat_schema import MessageCreate
+from app.security.input import StrictModel
+from pydantic import Field
 from app.utils.security import decode_access_token
 
 router = APIRouter(prefix="/chat", tags=["Chat"])
 
 # How long to wait for the first auth message before closing the socket
 _AUTH_TIMEOUT_SECONDS = 5
+_MAX_WS_FRAME_BYTES = 16_000
+_MAX_WS_MESSAGES_PER_MINUTE = 30
+
+
+class WebSocketAuthFrame(StrictModel):
+    """Strict first frame for the live-chat authentication handshake."""
+    type: Literal["auth"]
+    token: str = Field(..., min_length=20, max_length=4096)
 
 
 # ---------------------------------------------------------------------------
@@ -86,7 +106,7 @@ _manager = _ConnectionManager()
 # ---------------------------------------------------------------------------
 
 @router.websocket("/ws/{job_id}")
-async def chat_websocket(job_id: str, ws: WebSocket):
+async def chat_websocket(job_id: uuid.UUID, ws: WebSocket):
     """Live chat WebSocket.
 
     Authentication: Send {"type": "auth", "token": "<jwt>"} as the very
@@ -96,23 +116,27 @@ async def chat_websocket(job_id: str, ws: WebSocket):
     Sending a message: {"content": "Hello"}
     Receiving messages: {"type": "message", "data": {…message row…}}
     """
+    job_id = str(job_id)
     await ws.accept()
 
     # ── Phase 1: First-message authentication ────────────────────────────
     try:
         raw = await asyncio.wait_for(ws.receive_text(), timeout=_AUTH_TIMEOUT_SECONDS)
-        auth = json.loads(raw)
-        if auth.get("type") != "auth" or not auth.get("token"):
+        if len(raw.encode("utf-8")) > _MAX_WS_FRAME_BYTES:
+            await ws.close(code=1009)
+            return
+        auth = WebSocketAuthFrame.model_validate(json.loads(raw))
+        if not auth.token:
             await ws.send_text(json.dumps({"type": "error", "detail": "Send auth message first."}))
             await ws.close(code=4001)
             return
-        jwt_payload = decode_access_token(auth["token"])
+        jwt_payload = decode_access_token(auth.token)
         user_id: str = jwt_payload["sub"]
     except asyncio.TimeoutError:
         await ws.send_text(json.dumps({"type": "error", "detail": "Auth timeout."}))
         await ws.close(code=4001)
         return
-    except (json.JSONDecodeError, jwt.InvalidTokenError, KeyError):
+    except (ValueError, jwt.InvalidTokenError, KeyError):
         await ws.send_text(json.dumps({"type": "error", "detail": "Invalid token."}))
         await ws.close(code=4001)
         return
@@ -159,18 +183,34 @@ async def chat_websocket(job_id: str, ws: WebSocket):
 
     # ── Phase 4: Receive and broadcast loop ──────────────────────────────
     try:
+        message_times: list[float] = []
         while True:
             raw = await ws.receive_text()
+            if len(raw.encode("utf-8")) > _MAX_WS_FRAME_BYTES:
+                await ws.send_text(json.dumps({"type": "error", "detail": "Message is too large."}))
+                continue
             try:
                 data = json.loads(raw)
             except json.JSONDecodeError:
+                await ws.send_text(json.dumps({"type": "error", "detail": "Message must be valid JSON."}))
                 continue
 
-            content = (data.get("content") or "").strip()
-            if not content:
+            now = time.monotonic()
+            message_times = [timestamp for timestamp in message_times if now - timestamp < 60]
+            if len(message_times) >= _MAX_WS_MESSAGES_PER_MINUTE:
+                await ws.send_text(json.dumps({"type": "error", "detail": "Too many messages. Please wait a moment."}))
                 continue
+            try:
+                message = MessageCreate.model_validate(data)
+            except Exception:
+                await ws.send_text(json.dumps({"type": "error", "detail": "Message content is invalid."}))
+                continue
+            message_times.append(now)
 
-            msg = await message_repo.create_message(job_id, user_id, content)
+            msg = await message_repo.create_message(job_id, user_id, message.content)
+            if not msg:
+                await ws.send_text(json.dumps({"type": "error", "detail": "Chat is read-only because this job is completed."}))
+                continue
             payload = json.dumps({"type": "message", "data": msg}, default=str)
 
             if r is not None:
@@ -197,6 +237,10 @@ async def chat_websocket(job_id: str, ws: WebSocket):
 # ---------------------------------------------------------------------------
 
 async def _authorize_chat(user_id: str, job_id: str) -> dict:
+    try:
+        uuid.UUID(job_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Chat not found.") from exc
     job = await job_repo.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found.")
@@ -210,13 +254,18 @@ async def _authorize_chat(user_id: str, job_id: str) -> dict:
 
 @router.post("/{job_id}/messages")
 async def send_message(
-    job_id: str,
+    job_id: uuid.UUID,
     payload: MessageCreate,
     user_id: str = Depends(get_current_user),
 ):
     """Send a message via HTTP.  Also broadcasts to any live WebSocket connections."""
-    await _authorize_chat(user_id, job_id)
+    job_id = str(job_id)
+    job = await _authorize_chat(user_id, job_id)
+    if job.get("status") == "completed":
+        raise HTTPException(status_code=409, detail="Chat is read-only because this job is completed.")
     msg = await message_repo.create_message(job_id, user_id, payload.content)
+    if not msg:
+        raise HTTPException(status_code=409, detail="Chat is read-only because this job is completed.")
 
     broadcast_payload = json.dumps({"type": "message", "data": msg}, default=str)
     r = get_redis()
@@ -231,11 +280,17 @@ async def send_message(
 
 @router.get("/{job_id}/messages")
 async def get_messages(
-    job_id: str,
+    job_id: uuid.UUID,
     cursor: str | None = Query(None, description="ISO timestamp cursor"),
     limit: int = Query(50, ge=1, le=100),
     user_id: str = Depends(get_current_user),
 ):
     """Fetch paginated messages for a job's chat (newest first)."""
+    job_id = str(job_id)
     await _authorize_chat(user_id, job_id)
+    if cursor:
+        try:
+            datetime.fromisoformat(cursor)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Cursor must be an ISO timestamp.") from exc
     return await message_repo.get_messages(job_id, cursor, limit)

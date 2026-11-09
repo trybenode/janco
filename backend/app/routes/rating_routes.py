@@ -1,3 +1,10 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Rating Routes — asyncpg implementation.
+# Why: It exposes server capabilities through the HTTP API.
+# Uses or links to: backend/app/db/pool.py, backend/app/engines/trust_engine.py, backend/app/middleware/auth.py, backend/app/repositories/__init__.py, backend/app/repositories/janitor_repo.py, backend/app/repositories/job_repo.py, backend/app/security/input.py.
+# Imported or linked from: backend/app/main.py.
+# API clients: frontend/api/ratingApi.js, web/lib/api.ts.
+
 """
 Rating Routes — asyncpg implementation.
 
@@ -10,21 +17,32 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field, field_validator
 
 from app.db.pool import get_pool
 from app.engines.trust_engine import calculate_trust_score
 from app.middleware.auth import get_current_user
 from app.repositories import janitor_repo, job_repo
+from app.security.input import StrictModel, normalize_optional_text
 
 router = APIRouter(prefix="/ratings", tags=["Ratings"])
 
 
-class RatingCreate(BaseModel):
-    job_id: str
+class RatingCreate(StrictModel):
+    job_id: str = Field(..., min_length=36, max_length=64)
     score: int = Field(..., ge=1, le=5, description="Star rating 1-5")
     comment: str = Field("", max_length=500)
+
+    @field_validator("job_id")
+    @classmethod
+    def valid_job_id(cls, value: str) -> str:
+        return str(uuid.UUID(value))
+
+    @field_validator("comment")
+    @classmethod
+    def valid_comment(cls, value: str) -> str:
+        return normalize_optional_text(value, max_length=500, multiline=True) or ""
 
 
 class RatingSummary(BaseModel):
@@ -92,11 +110,12 @@ async def submit_rating(
 
 @router.get("/janitor/{janitor_id}")
 async def get_janitor_ratings(
-    janitor_id: str,
-    page: int = 1,
-    limit: int = 20,
+    janitor_id: uuid.UUID,
+    page: int = Query(1, ge=1, le=10000),
+    limit: int = Query(20, ge=1, le=100),
 ):
     """Get a janitor's rating summary and paginated reviews."""
+    janitor_id = str(janitor_id)
     pool = get_pool()
     offset = (page - 1) * limit
 
