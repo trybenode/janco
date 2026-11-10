@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Janitor Repository — asyncpg implementation.
+# Why: It centralizes persistence access for backend workflows.
+# Uses or links to: backend/app/db/pool.py.
+# Imported or linked from: backend/app/routes/admin_routes.py, backend/app/routes/rating_routes.py, backend/app/routes/verification_routes.py, backend/app/services/booking_service.py, backend/app/services/janitor_service.py, backend/app/services/verification_service.py.
+
 """
 Janitor Repository — asyncpg implementation.
 
@@ -54,7 +60,10 @@ async def get_available(service_type: str | None = None, limit: int = 50) -> lis
         if service_type:
             rows = await conn.fetch(
                 """
-                SELECT j.*, p.full_name, p.avatar_url
+                SELECT j.*, p.full_name, p.avatar_url,
+                       (SELECT COUNT(*) FROM jobs completed
+                        WHERE completed.janitor_id = j.id
+                          AND completed.status = 'completed') AS completed_jobs
                 FROM janitors j
                 JOIN profiles p ON p.id = j.id
                 WHERE j.availability = TRUE
@@ -69,7 +78,10 @@ async def get_available(service_type: str | None = None, limit: int = 50) -> lis
         else:
             rows = await conn.fetch(
                 """
-                SELECT j.*, p.full_name, p.avatar_url
+                SELECT j.*, p.full_name, p.avatar_url,
+                       (SELECT COUNT(*) FROM jobs completed
+                        WHERE completed.janitor_id = j.id
+                          AND completed.status = 'completed') AS completed_jobs
                 FROM janitors j
                 JOIN profiles p ON p.id = j.id
                 WHERE j.availability = TRUE
@@ -167,5 +179,24 @@ async def get_recent_job_counts_batch(
             """,
             uuids,
             cutoff,
+        )
+    return {str(r["janitor_id"]): int(r["job_count"]) for r in rows}
+
+
+async def get_completed_job_counts_batch(janitor_ids: list[str]) -> dict[str, int]:
+    """Return lifetime completed-job counts for customer-facing trust cards."""
+    if not janitor_ids:
+        return {}
+    pool = get_pool()
+    uuids = [uuid.UUID(str(jid)) for jid in janitor_ids]
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT janitor_id, COUNT(*) AS job_count
+            FROM jobs
+            WHERE janitor_id = ANY($1) AND status = 'completed'
+            GROUP BY janitor_id
+            """,
+            uuids,
         )
     return {str(r["janitor_id"]): int(r["job_count"]) for r in rows}

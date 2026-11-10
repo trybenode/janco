@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Refresh Token Repository.
+# Why: It centralizes persistence access for backend workflows.
+# Uses or links to: backend/app/config.py, backend/app/db/pool.py, backend/app/utils/security.py.
+# Imported or linked from: backend/app/services/auth_service.py, backend/tests/test_concurrency.py.
+
 """
 Refresh Token Repository.
 
