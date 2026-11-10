@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: JWT Authentication Middleware.
+# Why: It applies shared behavior to incoming requests.
+# Uses or links to: backend/app/utils/security.py.
+# Imported or linked from: backend/app/routes/admin_routes.py, backend/app/routes/auth_routes.py, backend/app/routes/booking_routes.py, backend/app/routes/chat_routes.py, backend/app/routes/janitor_routes.py, backend/app/routes/location_routes.py, backend/app/routes/payment_routes.py, backend/app/routes/pricing_routes.py; 5 more in docs/file-inventory.md.
+
 """
 JWT Authentication Middleware.
 
@@ -43,8 +49,10 @@ async def get_current_user(request: Request) -> str:
         payload = decode_access_token(token)
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token has expired.")
-    except jwt.InvalidTokenError as exc:
-        raise HTTPException(status_code=401, detail=f"Invalid token: {exc}")
+    except jwt.InvalidTokenError:
+        # Do not echo decoder details; they can expose token structure or
+        # implementation information to an attacker.
+        raise HTTPException(status_code=401, detail="Invalid authentication token.")
 
     user_id: str | None = payload.get("sub")
     if not user_id:
