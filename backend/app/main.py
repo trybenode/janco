@@ -1,3 +1,10 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Creates the FastAPI application, registers routes and middleware, and manages startup and shutdown.
+# Why: It groups this functionality for reuse or execution within the project.
+# Uses or links to: backend/app/config.py, backend/app/db/migrations.py, backend/app/db/pool.py, backend/app/db/redis.py, backend/app/middleware/error_handler.py, backend/app/middleware/logging_middleware.py, backend/app/middleware/rate_limiter.py, backend/app/repositories/message_repo.py; 17 more in docs/file-inventory.md.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Entry point: FastAPI/ASGI application entry point (loaded by the server).
+
 """
 JANCO Backend — FastAPI Application Entry Point.
 
@@ -8,6 +15,7 @@ All business logic lives in services/ and engines/.
 
 import logging
 import os
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -52,11 +60,15 @@ from app.routes import (
     chat_routes,
     janitor_routes,
     legal_routes,
+    location_routes,
+    recurring_routes,
     payment_routes,
     pricing_routes,
     rating_routes,
     room_scan_routes,
+    service_routes,
     verification_routes,
+    waitlist_routes,
 )
 
 
@@ -68,6 +80,7 @@ from app.routes import (
 async def lifespan(app: FastAPI):
     import asyncio
     from app.services import reminder_service
+    from app.repositories.message_repo import purge_completed_chat_history
 
     await create_pool()
     await run_migrations()
@@ -78,6 +91,16 @@ async def lifespan(app: FastAPI):
     if settings.REMINDERS_ENABLED:
         reminder_task = asyncio.create_task(reminder_service.run_loop())
 
+    async def purge_chat_loop():
+        while True:
+            try:
+                await purge_completed_chat_history()
+            except Exception:
+                logging.getLogger(__name__).exception("Chat retention cleanup failed")
+            await asyncio.sleep(3600)
+
+    chat_retention_task = asyncio.create_task(purge_chat_loop())
+
     yield
 
     if reminder_task:
@@ -86,6 +109,11 @@ async def lifespan(app: FastAPI):
             await reminder_task
         except asyncio.CancelledError:
             pass
+    chat_retention_task.cancel()
+    try:
+        await chat_retention_task
+    except asyncio.CancelledError:
+        pass
     await close_redis()
     await close_pool()
 
@@ -112,6 +140,8 @@ if settings.APP_ENV == "development":
         "http://127.0.0.1:8000",
         "http://localhost:3000",     # Next.js admin dashboard (dev only)
         "http://127.0.0.1:3000",    # Next.js admin dashboard (IP form, dev only)
+        "http://localhost:3001",     # Next.js customer/janitor PWA (dev only)
+        "http://127.0.0.1:3001",    # Next.js customer/janitor PWA (IP form, dev only)
         "http://localhost:5500",     # VS Code Live Server (dev only)
         "http://127.0.0.1:5500",    # VS Code Live Server (IP form, dev only)
     ]:
@@ -124,7 +154,7 @@ app.add_middleware(
     allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-ID"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-ID", "X-CSRF-Token", "Idempotency-Key"],
     expose_headers=["X-Request-ID"],
 )
 app.add_middleware(RateLimitMiddleware)
@@ -142,6 +172,30 @@ async def security_headers(request: Request, call_next) -> Response:
     response.headers["X-XSS-Protection"] = "1; mode=block"
     return response
 
+
+@app.middleware("http")
+async def csrf_protection(request: Request, call_next) -> Response:
+    """Protect cookie-authenticated browser mutations without affecting Expo.
+
+    Expo sends bearer tokens and has no refresh cookie, so this check is only
+    active for the PWA session. Both an approved Origin and a matching
+    readable CSRF cookie/header pair are required for state changes.
+    """
+    if request.method not in {"GET", "HEAD", "OPTIONS"} and request.cookies.get(settings.WEB_AUTH_COOKIE_NAME):
+        origin = request.headers.get("origin")
+        origin_allowed = bool(origin and (origin in _cors_origins or (origin.startswith("https://") and origin.endswith(".vercel.app"))))
+        csrf_cookie = request.cookies.get("janco_csrf", "")
+        csrf_header = request.headers.get("x-csrf-token", "")
+        if not origin_allowed or not csrf_cookie or not csrf_header or not secrets.compare_digest(csrf_cookie, csrf_header):
+            from fastapi.responses import JSONResponse
+            request_id = getattr(request.state, "request_id", None)
+            return JSONResponse(
+                status_code=403,
+                content={"error": {"code": "CSRF_FAILED", "message": "Request origin could not be verified.", "details": {}, "request_id": request_id}},
+                headers={"X-Request-ID": request_id} if request_id else None,
+            )
+    return await call_next(request)
+
 register_error_handlers(app)
 
 app.include_router(admin_routes.router, prefix="/v1")
@@ -150,11 +204,15 @@ app.include_router(legal_routes.router, prefix="/v1")
 app.include_router(booking_routes.router, prefix="/v1")
 app.include_router(payment_routes.router, prefix="/v1")
 app.include_router(pricing_routes.router, prefix="/v1")
+app.include_router(location_routes.router, prefix="/v1")
+app.include_router(recurring_routes.router, prefix="/v1")
 app.include_router(janitor_routes.router, prefix="/v1")
 app.include_router(chat_routes.router, prefix="/v1")
 app.include_router(rating_routes.router, prefix="/v1")
 app.include_router(room_scan_routes.router, prefix="/v1")
+app.include_router(service_routes.router, prefix="/v1")
 app.include_router(verification_routes.router, prefix="/v1")
+app.include_router(waitlist_routes.router, prefix="/v1")
 
 
 #
@@ -200,9 +258,10 @@ async def ready():
             await conn.fetchval("SELECT 1")
     except Exception as exc:
         from fastapi.responses import JSONResponse
+        logging.getLogger("janco").warning("Readiness database check failed: %s", type(exc).__name__)
         return JSONResponse(
             status_code=503,
-            content={"status": "error", "component": "database", "detail": str(exc)},
+            content={"status": "error", "component": "database", "detail": "Database is unavailable."},
         )
 
     r = get_redis()
@@ -211,9 +270,10 @@ async def ready():
             await r.ping()
         except Exception as exc:
             from fastapi.responses import JSONResponse
+            logging.getLogger("janco").warning("Readiness Redis check failed: %s", type(exc).__name__)
             return JSONResponse(
                 status_code=503,
-                content={"status": "error", "component": "redis", "detail": str(exc)},
+                content={"status": "error", "component": "redis", "detail": "Redis is unavailable."},
             )
 
     return {"status": "ready"}
