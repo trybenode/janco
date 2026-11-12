@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Defines shared styles and visual tokens for the admin application.
+ * Why: It keeps the application’s styling consistent across screens.
+ * Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+ * Imported or linked from: janco-admin/app/layout.tsx.
+ */
+
 @import "tailwindcss";
 
 /* ── JANCO Design Tokens ─────────────────────────────────────────────────── */
