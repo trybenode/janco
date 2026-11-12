@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Security Utilities — password hashing and JWT token lifecycle.
+# Why: It groups this functionality for reuse or execution within the project.
+# Uses or links to: backend/app/config.py.
+# Imported or linked from: backend/app/middleware/auth.py, backend/app/repositories/token_repo.py, backend/app/routes/admin_routes.py, backend/app/routes/chat_routes.py, backend/app/services/auth_service.py.
+
 """
 Security Utilities — password hashing and JWT token lifecycle.
 

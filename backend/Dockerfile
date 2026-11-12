@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Defines the backend container build and runtime image.
+# Why: It defines how this part of the project is built, run, or deployed.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+
 # ─────────────────────────────────────────────────────────────────────────────
 # JANCO Backend — Production Dockerfile
 # ─────────────────────────────────────────────────────────────────────────────
