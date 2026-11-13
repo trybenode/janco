@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Defines files excluded from Docker build context for this directory.
+# Why: It keeps local or generated files out of the corresponding workspace operation.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+
 # Keep secrets, local envs, and dev cruft OUT of the image build context.
 # The Dockerfile does `COPY . .` from ./backend, so anything not ignored here
 # is baked into the image (and pushed to any registry). NEVER ship .env.

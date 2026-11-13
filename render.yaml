@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Configures the render deployment or local runtime.
+# Why: It defines how this part of the project is built, run, or deployed.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+
 services:
   - type: web
     name: janco-backend
