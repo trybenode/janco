@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: JANCO Load & Performance Test Suite =====================================.
+# Why: It groups this functionality for reuse or execution within the project.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+
 """
 JANCO Load & Performance Test Suite
 =====================================
