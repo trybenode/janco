@@ -1,3 +1,10 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Unit tests for the pricing engine (linear per-unit model).
+# Why: It protects backend behavior against regressions.
+# Uses or links to: backend/app/engines/pricing_engine.py, backend/app/repositories/pricing_config.py.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Entry point: Discovered by pytest.
+
 """Unit tests for the pricing engine (linear per-unit model)."""
 
 import pytest
@@ -40,10 +47,18 @@ class TestStandardPricing:
             "house_cleaning", rooms=10, extras={"kitchen": True, "window_cleaning": True}, config=DEFAULT_CONFIG
         )
         assert r.total == 10_000 + 2_000 + 1_000
+        assert r.base_amount == 10_000
+        assert r.extras_total == 3_000
 
     def test_deep_cleaning_linear(self):
         r = calculate_standard_price("deep_cleaning", rooms=3, config=DEFAULT_CONFIG)
         assert r.total == 3 * 3_000  # 9000
+
+    def test_move_in_cleaning_has_distinct_package_rate_and_duration(self):
+        r = calculate_standard_price("move_in_cleaning", rooms=3, config=DEFAULT_CONFIG)
+        assert r.total == 3 * 4_500
+        assert r.duration_hours > 0
+        assert r.workers == 1
 
     def test_laundry_per_item(self):
         r = calculate_standard_price("laundry", clothes_count=10, config=DEFAULT_CONFIG)
@@ -124,6 +139,8 @@ class TestScanPricing:
         r = calculate_scan_price(60.0, 1.0, DEFAULT_CONFIG, transport_fee=1000)
         assert r.total == 7_000
         assert r.transport_fee == 1_000
+        assert r.duration_hours == 2.0
+        assert r.base_amount == 6_000
 
 
 class TestBounds:

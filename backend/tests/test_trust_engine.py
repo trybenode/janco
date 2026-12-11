@@ -1,3 +1,10 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Unit tests for the trust engine.
+# Why: It protects backend behavior against regressions.
+# Uses or links to: backend/app/engines/trust_engine.py.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Entry point: Discovered by pytest.
+
 """Unit tests for the trust engine."""
 
 from app.engines.trust_engine import TrustTier, calculate_trust_score

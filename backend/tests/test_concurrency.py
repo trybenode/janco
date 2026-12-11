@@ -1,3 +1,10 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Concurrency, race condition, and double-booking tests.
+# Why: It protects backend behavior against regressions.
+# Uses or links to: backend/app/middleware/rate_limiter.py, backend/app/repositories/job_repo.py, backend/app/repositories/pricing_config.py, backend/app/repositories/token_repo.py, backend/app/schema/job_schema.py, backend/app/services/janitor_service.py.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Entry point: Discovered by pytest.
+
 """
 Concurrency, race condition, and double-booking tests.
 
