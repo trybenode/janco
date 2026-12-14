@@ -1,3 +1,10 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Defines the build and push backend GitHub Actions workflow for repository automation.
+# Why: It defines how this part of the project is built, run, or deployed.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Entry point: GitHub Actions discovers this workflow by convention.
+
 name: Build and publish backend image
 
 on:

@@ -1,3 +1,12 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Defines the / shared layout for the admin application.
+ * Why: It makes this interface available through the application router.
+ * Uses or links to: janco-admin/app/globals.css, janco-admin/components/QueryProvider.tsx.
+ * Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+ * Entry point: Framework-discovered Next.js entry point.
+ */
+
 import type { Metadata } from "next";
 import { Quicksand, Chewy } from "next/font/google";
 import "./globals.css";

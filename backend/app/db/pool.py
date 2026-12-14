@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Creates and shares the asynchronous PostgreSQL connection pool.
+# Why: It groups this functionality for reuse or execution within the project.
+# Uses or links to: backend/app/config.py.
+# Imported or linked from: backend/app/db/migrations.py, backend/app/main.py, backend/app/repositories/janitor_repo.py, backend/app/repositories/job_repo.py, backend/app/repositories/message_repo.py, backend/app/repositories/recurring_repo.py, backend/app/repositories/scan_repo.py, backend/app/repositories/token_repo.py; 16 more in docs/file-inventory.md.
+
 """
 asyncpg Connection Pool.
 

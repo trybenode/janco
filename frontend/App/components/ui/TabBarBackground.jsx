@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the tab bar background interface component for the Expo mobile application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+ * Imported or linked from: frontend/App/components/ParallaxScrollView.jsx.
+ */
+
 // // This is a shim for web and Android where the tab bar is generally opaque.
 // export default undefined;
 

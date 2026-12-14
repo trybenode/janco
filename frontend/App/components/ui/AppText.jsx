@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the app text interface component for the Expo mobile application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: frontend/App/constants/theme/ThemeContext.js, frontend/App/constants/theme/typography.js.
+ * Imported or linked from: frontend/App/components/job/StatusTimeline.jsx, frontend/App/components/ui/AppHeader.jsx, frontend/App/components/ui/BottomNavBar.jsx, frontend/App/components/ui/DatePickerField.jsx, frontend/App/components/ui/EmptyState.jsx, frontend/App/components/ui/TimePickerField.jsx, frontend/App/navigation/TabNavigator.jsx, frontend/App/screens/AuthCallbackScreen.jsx; 23 more in docs/file-inventory.md.
+ */
+
 /**
  * AppText — Theme-aware text component.
  *

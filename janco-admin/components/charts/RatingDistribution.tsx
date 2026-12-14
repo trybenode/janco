@@ -1,4 +1,12 @@
 "use client";
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the rating distribution interface component for the admin application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+ * Imported or linked from: janco-admin/app/dashboard/analytics/page.tsx.
+ */
+
 
 import { Star } from "lucide-react";
 

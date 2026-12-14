@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Structured Logging Middleware.
+# Why: It applies shared behavior to incoming requests.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: backend/app/main.py.
+
 """
 Structured Logging Middleware.
 
@@ -51,7 +57,11 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
     """Logs every request with request_id, method, path, status, and duration."""
 
     async def dispatch(self, request: Request, call_next) -> Response:
-        request_id = str(uuid.uuid4())
+        incoming_id = request.headers.get("X-Request-ID", "")
+        try:
+            request_id = str(uuid.UUID(incoming_id))
+        except (ValueError, AttributeError):
+            request_id = str(uuid.uuid4())
         start = time.perf_counter()
 
         # Make request_id available to other parts of the request context

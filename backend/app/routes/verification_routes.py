@@ -1,3 +1,10 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Exposes authenticated janitor identity verification and provider callback endpoints.
+# Why: It exposes server capabilities through the HTTP API.
+# Uses or links to: backend/app/config.py, backend/app/middleware/auth.py, backend/app/repositories/__init__.py, backend/app/repositories/janitor_repo.py, backend/app/security/input.py, backend/app/services/__init__.py, backend/app/services/verification_service.py.
+# Imported or linked from: backend/app/main.py.
+# API clients: frontend/api/verificationApi.js, web/lib/api.ts.
+
 """
 Verification Routes.
 
@@ -11,11 +18,19 @@ All endpoints are protected and restricted to janitor-role users.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel
+import hashlib
+import hmac
+import json
+from typing import Literal
 
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from pydantic import Field, field_validator
+
+from app.config import settings
 from app.middleware.auth import get_current_user
+from app.security.input import StrictModel, validate_base64_image, normalize_plain_text
 from app.services import verification_service
+from app.repositories import janitor_repo
 
 router = APIRouter(prefix="/verification", tags=["Verification"])
 
@@ -24,15 +39,45 @@ router = APIRouter(prefix="/verification", tags=["Verification"])
 # Request schemas (local — only used by these routes)
 # ---------------------------------------------------------------------------
 
-class InitiateRequest(BaseModel):
+class InitiateRequest(StrictModel):
     """Payload for starting identity verification."""
-    id_type: str   # "nin" or "bvn"
-    id_number: str
+    id_type: Literal["nin", "bvn"]
+    id_number: str = Field(..., min_length=11, max_length=11)
+
+    @field_validator("id_number")
+    @classmethod
+    def valid_id_number(cls, value: str) -> str:
+        value = normalize_plain_text(value, max_length=11)
+        if not value.isdigit():
+            raise ValueError("Identity number must contain digits only.")
+        return value
 
 
-class LivenessRequest(BaseModel):
+class LivenessRequest(StrictModel):
     """Payload for liveness selfie submission."""
-    image_base64: str
+    image_base64: str = Field(..., min_length=100, max_length=14_000_000)
+
+    @field_validator("image_base64")
+    @classmethod
+    def valid_image(cls, value: str) -> str:
+        return validate_base64_image(value)
+
+
+class CompleteRequest(InitiateRequest, LivenessRequest):
+    """Identity and selfie are used only for the provider request."""
+
+
+async def require_janitor(user_id: str = Depends(get_current_user)) -> str:
+    if not await janitor_repo.get_by_id(user_id):
+        raise HTTPException(status_code=403, detail="Janitor access is required.")
+    return user_id
+
+
+@router.post("/complete")
+async def complete(payload: CompleteRequest, user_id: str = Depends(require_janitor)):
+    return await verification_service.verify_identity_and_selfie(
+        user_id, payload.id_type, payload.id_number, payload.image_base64
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -42,7 +87,7 @@ class LivenessRequest(BaseModel):
 @router.post("/initiate")
 async def initiate(
     payload: InitiateRequest,
-    user_id: str = Depends(get_current_user),
+    user_id: str = Depends(require_janitor),
 ):
     """Step 1: Submit NIN or BVN for identity lookup.
 
@@ -63,7 +108,7 @@ async def initiate(
 @router.post("/liveness")
 async def liveness(
     payload: LivenessRequest,
-    user_id: str = Depends(get_current_user),
+    user_id: str = Depends(require_janitor),
 ):
     """Step 2: Submit selfie for liveness/face-match check.
 
@@ -81,7 +126,7 @@ async def liveness(
 
 
 @router.get("/status")
-async def status(user_id: str = Depends(get_current_user)):
+async def status(user_id: str = Depends(require_janitor)):
     """Step 3: Check current verification status.
 
     Args:
@@ -95,7 +140,10 @@ async def status(user_id: str = Depends(get_current_user)):
 
 
 @router.post("/webhook")
-async def webhook(payload: dict):
+async def webhook(
+    request: Request,
+    x_dojah_signature: str | None = Header(None),
+):
     """Endpoint for Dojah webhooks/callbacks.
 
     This endpoint is intentionally unauthenticated and should be
@@ -103,5 +151,20 @@ async def webhook(payload: dict):
     production. It accepts a JSON payload and delegates handling
     to the verification service.
     """
+    raw_body = await request.body()
+    if len(raw_body) > 1_000_000:
+        raise HTTPException(status_code=413, detail="Webhook payload is too large.")
+    secret = settings.DOJAH_WEBHOOK_SECRET
+    expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest() if secret else ""
+    if not secret and settings.APP_ENV in {"staging", "production"}:
+        raise HTTPException(status_code=503, detail="Verification webhook is not configured.")
+    if secret and (not x_dojah_signature or not hmac.compare_digest(expected, x_dojah_signature)):
+        raise HTTPException(status_code=400, detail="Invalid verification webhook signature.")
+    try:
+        payload = json.loads(raw_body)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload.") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Invalid webhook payload.")
     await verification_service.handle_dojah_webhook(payload)
     return Response(status_code=204)

@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Pydantic schemas for chat/messaging endpoints.
+# Why: It defines validated data shared at API boundaries.
+# Uses or links to: backend/app/security/input.py.
+# Imported or linked from: backend/app/routes/chat_routes.py, backend/tests/test_chat_completion.py, backend/tests/test_input_security.py.
+
 """Pydantic schemas for chat/messaging endpoints."""
 
 from __future__ import annotations
@@ -5,12 +11,19 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
+
+from app.security.input import StrictModel, normalize_plain_text
 
 
-class MessageCreate(BaseModel):
+class MessageCreate(StrictModel):
     """Payload for sending a chat message."""
-    content: str
+    content: str = Field(..., min_length=1, max_length=1000)
+
+    @field_validator("content")
+    @classmethod
+    def trim_content(cls, value: str) -> str:
+        return normalize_plain_text(value, max_length=1000, multiline=True)
 
 
 class MessageResponse(BaseModel):

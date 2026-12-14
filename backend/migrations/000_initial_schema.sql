@@ -1,3 +1,9 @@
+-- JANCO FILE DOCUMENTATION
+-- Purpose: Defines the PostgreSQL schema and migration statements used to initialise JANCO data.
+-- Why: It establishes the persistent structures needed by application workflows.
+-- Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+-- Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+
 -- =============================================================================
 -- JANCO Initial Schema
 -- Run this once on a fresh database BEFORE any other migrations.
@@ -20,6 +26,7 @@ CREATE TABLE IF NOT EXISTS profiles (
     lat             DOUBLE PRECISION,
     lng             DOUBLE PRECISION,
     push_token      TEXT,
+    notification_preferences JSONB NOT NULL DEFAULT '{"booking": true, "assignment": true, "status": true, "chat": true, "payment": true, "reminders": true}',
     is_registered   BOOLEAN NOT NULL DEFAULT FALSE,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at      TIMESTAMPTZ,
@@ -30,6 +37,21 @@ CREATE TABLE IF NOT EXISTS profiles (
 
 CREATE INDEX IF NOT EXISTS idx_profiles_email ON profiles(email);
 CREATE INDEX IF NOT EXISTS idx_profiles_role  ON profiles(role);
+
+CREATE TABLE IF NOT EXISTS web_push_subscriptions (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    endpoint    TEXT NOT NULL,
+    p256dh      TEXT NOT NULL,
+    auth        TEXT NOT NULL,
+    user_agent  TEXT,
+    active      BOOLEAN NOT NULL DEFAULT TRUE,
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (user_id, endpoint)
+);
+CREATE INDEX IF NOT EXISTS idx_web_push_subscriptions_user_active
+  ON web_push_subscriptions (user_id, active);
 
 -- ---------------------------------------------------------------------------
 -- janitors  (extra profile data for users with role = 'janitor')
@@ -58,6 +80,31 @@ CREATE TABLE IF NOT EXISTS janitors (
 CREATE INDEX IF NOT EXISTS idx_janitors_availability ON janitors(availability);
 CREATE INDEX IF NOT EXISTS idx_janitors_is_verified  ON janitors(is_verified);
 
+CREATE TABLE IF NOT EXISTS recurring_booking_series (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    service_type TEXT NOT NULL,
+    frequency TEXT NOT NULL CHECK (frequency IN ('weekly','biweekly','monthly')),
+    start_date DATE NOT NULL,
+    end_date DATE,
+    occurrence_limit INTEGER NOT NULL DEFAULT 4 CHECK (occurrence_limit BETWEEN 2 AND 52),
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','cancelled','completed')),
+    timezone TEXT NOT NULL DEFAULT 'Africa/Lagos',
+    address TEXT NOT NULL,
+    landmark TEXT,
+    notes TEXT,
+    rooms INTEGER NOT NULL DEFAULT 1,
+    toilets INTEGER NOT NULL DEFAULT 0,
+    clothes_count INTEGER NOT NULL DEFAULT 0,
+    extras JSONB NOT NULL DEFAULT '{}',
+    janitor_id UUID REFERENCES janitors(id),
+    generated_count INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_recurring_series_user_status
+  ON recurring_booking_series (user_id, status, created_at DESC);
+
 -- ---------------------------------------------------------------------------
 -- jobs  (service requests / bookings)
 -- ---------------------------------------------------------------------------
@@ -72,22 +119,97 @@ CREATE TABLE IF NOT EXISTS jobs (
                         CHECK (payment_status IN ('unpaid','pending','paid','refunded')),
     scheduled_date  TEXT,
     scheduled_time  TEXT,
+    frequency       TEXT NOT NULL DEFAULT 'once',
     address         TEXT,
+    landmark        TEXT,
     latitude        DOUBLE PRECISION,
     longitude       DOUBLE PRECISION,
     rooms           INTEGER NOT NULL DEFAULT 1,
     toilets         INTEGER NOT NULL DEFAULT 0,
     extras          JSONB,
     notes           TEXT,
+    scan_id         UUID,
+    series_id       UUID REFERENCES recurring_booking_series(id) ON DELETE SET NULL,
+    occurrence_index INTEGER,
+    payment_due_at  TIMESTAMPTZ,
     price           INTEGER,                        -- in kobo / smallest currency unit
+    area_m2         DOUBLE PRECISION,
+    duration_hours  DOUBLE PRECISION,
+    worker_count    INTEGER NOT NULL DEFAULT 1,
+    payment_reference TEXT,
+    payment_authorization_url TEXT,
+    janitor_latitude DOUBLE PRECISION,
+    janitor_longitude DOUBLE PRECISION,
+    janitor_location_updated_at TIMESTAMPTZ,
     completed_at    TIMESTAMPTZ,
+    is_gift         BOOLEAN NOT NULL DEFAULT FALSE,
+    gift_recipient_name TEXT,
+    gift_recipient_phone TEXT,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS series_id UUID REFERENCES recurring_booking_series(id) ON DELETE SET NULL;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS scan_id UUID;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS occurrence_index INTEGER;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS payment_due_at TIMESTAMPTZ;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS is_gift BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS gift_recipient_name TEXT;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS gift_recipient_phone TEXT;
+CREATE INDEX IF NOT EXISTS idx_jobs_completed_chat_retention
+  ON jobs (completed_at) WHERE status = 'completed' AND completed_at IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS booking_idempotency (
+    idempotency_key TEXT PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    job_id UUID REFERENCES jobs(id) ON DELETE CASCADE,
+    response_json JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_jobs_user_id    ON jobs(user_id);
 CREATE INDEX IF NOT EXISTS idx_jobs_janitor_id ON jobs(janitor_id);
 CREATE INDEX IF NOT EXISTS idx_jobs_status     ON jobs(status);
 CREATE INDEX IF NOT EXISTS idx_jobs_created_at ON jobs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_jobs_janitor_earnings
+  ON jobs (janitor_id, status, payment_status, completed_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_series_occurrence
+  ON jobs (series_id, occurrence_index)
+  WHERE series_id IS NOT NULL AND occurrence_index IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS scan_sessions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    service_type TEXT NOT NULL,
+    room_label TEXT,
+    capture_mode TEXT NOT NULL DEFAULT 'live',
+    client TEXT NOT NULL DEFAULT 'web',
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','finalized','cancelled','expired')),
+    expires_at TIMESTAMPTZ NOT NULL,
+    finalized_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_scan_sessions_user_status
+  ON scan_sessions (user_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS room_scans (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES profiles(id),
+    job_id UUID REFERENCES jobs(id),
+    session_id UUID REFERENCES scan_sessions(id) ON DELETE SET NULL,
+    estimated_area DOUBLE PRECISION NOT NULL,
+    room_size TEXT NOT NULL,
+    clutter_level TEXT NOT NULL,
+    clutter_score DOUBLE PRECISION NOT NULL,
+    price_modifier DOUBLE PRECISION NOT NULL,
+    confidence DOUBLE PRECISION NOT NULL,
+    analysis_mode TEXT NOT NULL DEFAULT 'heuristic',
+    model_version TEXT,
+    warnings JSONB NOT NULL DEFAULT '[]',
+    expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_room_scans_user_id ON room_scans(user_id);
+CREATE INDEX IF NOT EXISTS idx_room_scans_session_id ON room_scans(session_id);
 
 -- ---------------------------------------------------------------------------
 -- messages  (in-app chat per job)

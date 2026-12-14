@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Provides auth business operations for the JANCO backend.
+# Why: It keeps business workflows separate from HTTP handlers.
+# Uses or links to: backend/app/config.py, backend/app/db/pool.py, backend/app/repositories/__init__.py, backend/app/repositories/token_repo.py, backend/app/repositories/user_repo.py, backend/app/services/__init__.py, backend/app/services/email_service.py, backend/app/utils/security.py.
+# Imported or linked from: backend/app/routes/auth_routes.py, backend/tests/test_user_deletion.py.
+
 """
 Auth Service.
 

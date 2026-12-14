@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Renders the chat screen in the Expo mobile application.
+ * Why: It provides a navigable screen in the mobile experience.
+ * Uses or links to: frontend/App/components/ui/AppText.jsx, frontend/App/components/ui/Skeleton.jsx, frontend/App/constants/theme/ThemeContext.js, frontend/App/hooks/authContext.js, frontend/App/hooks/useChat.js.
+ * Imported or linked from: frontend/App/navigation/RootNavigator.jsx, frontend/App/screens/Janitor/JanitorChatScreen.jsx.
+ */
+
 import React, { useState, useRef } from 'react';
 import {
   FlatList,

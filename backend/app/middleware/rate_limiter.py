@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Rate Limiter Middleware.
+# Why: It applies shared behavior to incoming requests.
+# Uses or links to: backend/app/config.py, backend/app/db/redis.py.
+# Imported or linked from: backend/app/main.py, backend/tests/test_concurrency.py.
+
 """
 Rate Limiter Middleware.
 
@@ -60,7 +66,7 @@ _fallback = _InMemoryBucket()
 # Redis fixed-window counter (multi-process safe)
 # ---------------------------------------------------------------------------
 
-async def _is_allowed_redis(client_ip: str, limit: int) -> bool:
+async def _is_allowed_redis(client_ip: str, limit: int, bucket_name: str = "general") -> bool:
     """Atomic INCR-based fixed-window rate check via Redis.
 
     Uses a key bucketed by the current 60-second window so counters reset
@@ -71,13 +77,13 @@ async def _is_allowed_redis(client_ip: str, limit: int) -> bool:
     """
     r = get_redis()
     if r is None:
-        return _fallback.is_allowed(client_ip, limit)
+        return _fallback.is_allowed(f"{bucket_name}:{client_ip}", limit)
 
     try:
         # Key format: rl:{ip}:{window_bucket}
         # e.g.  rl:1.2.3.4:28555430  (Unix epoch // 60)
         bucket = int(time.time()) // WINDOW_SECONDS
-        key = f"rl:{client_ip}:{bucket}"
+        key = f"rl:{bucket_name}:{client_ip}:{bucket}"
         count = await r.incr(key)
         if count == 1:
             # First hit in this window — set TTL so the key auto-expires
@@ -85,7 +91,7 @@ async def _is_allowed_redis(client_ip: str, limit: int) -> bool:
         return count <= limit
     except Exception:
         # Redis hiccup — degrade gracefully, never block legitimate traffic
-        return _fallback.is_allowed(client_ip, limit)
+        return _fallback.is_allowed(f"{bucket_name}:{client_ip}", limit)
 
 
 # ---------------------------------------------------------------------------
@@ -99,19 +105,39 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         client_ip = request.client.host if request.client else "unknown"
         path = request.url.path
 
-        is_auth = "/auth/login" in path or "/auth/signup" in path
-        limit = settings.RATE_LIMIT_AUTH if is_auth else settings.RATE_LIMIT_GENERAL
+        if any(part in path for part in ("/auth/login", "/auth/signup", "/auth/reset-password")):
+            bucket_name, limit = "auth", settings.RATE_LIMIT_AUTH
+        elif "/pricing/estimate" in path or "/scan/" in path:
+            bucket_name, limit = "quote", settings.RATE_LIMIT_QUOTE
+        elif "/bookings" in path:
+            bucket_name, limit = "booking", settings.RATE_LIMIT_BOOKING
+        elif "/payments" in path:
+            bucket_name, limit = "payment", settings.RATE_LIMIT_PAYMENT
+        elif "/chat" in path:
+            bucket_name, limit = "chat", settings.RATE_LIMIT_CHAT
+        elif "/verification" in path:
+            bucket_name, limit = "verification", settings.RATE_LIMIT_VERIFICATION
+        elif "/web-push" in path:
+            bucket_name, limit = "push", settings.RATE_LIMIT_PUSH
+        elif "/waitlist/" in path:
+            bucket_name, limit = "waitlist", settings.RATE_LIMIT_WAITLIST
+        else:
+            bucket_name, limit = "general", settings.RATE_LIMIT_GENERAL
 
-        allowed = await _is_allowed_redis(client_ip, limit)
+        allowed = await _is_allowed_redis(client_ip, limit, bucket_name)
         if not allowed:
+            request_id = getattr(request.state, "request_id", None)
             return JSONResponse(
                 status_code=429,
                 content={
                     "error": {
                         "code": "RATE_LIMITED",
                         "message": f"Too many requests. Limit: {limit}/min.",
+                        "details": {},
+                        "request_id": request_id,
                     }
                 },
+                headers={"X-Request-ID": request_id} if request_id else None,
             )
 
         return await call_next(request)

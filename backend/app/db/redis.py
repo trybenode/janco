@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Redis client singleton.
+# Why: It groups this functionality for reuse or execution within the project.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: backend/app/main.py, backend/app/middleware/rate_limiter.py, backend/app/repositories/job_repo.py, backend/app/repositories/pricing_config.py, backend/app/routes/admin_routes.py, backend/app/routes/chat_routes.py.
+
 """
 Redis client singleton.
 

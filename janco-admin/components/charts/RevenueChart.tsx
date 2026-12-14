@@ -1,4 +1,12 @@
 "use client";
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the revenue chart interface component for the admin application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: janco-admin/lib/api.ts, janco-admin/lib/utils.ts.
+ * Imported or linked from: janco-admin/app/dashboard/page.tsx.
+ */
+
 
 import {
   ComposedChart,

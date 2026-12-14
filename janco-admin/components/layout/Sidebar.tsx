@@ -1,4 +1,12 @@
 "use client";
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the sidebar interface component for the admin application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: janco-admin/lib/auth.ts, janco-admin/lib/utils.ts.
+ * Imported or linked from: janco-admin/app/dashboard/layout.tsx.
+ */
+
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";

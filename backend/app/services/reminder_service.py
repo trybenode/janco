@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Reminder Service — in-process scheduled booking reminders.
+# Why: It keeps business workflows separate from HTTP handlers.
+# Uses or links to: backend/app/config.py, backend/app/db/pool.py, backend/app/services/__init__.py, backend/app/services/notification_service.py.
+# Imported or linked from: backend/app/main.py.
+
 """
 Reminder Service — in-process scheduled booking reminders.
 

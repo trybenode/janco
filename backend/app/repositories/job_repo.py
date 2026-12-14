@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Job Repository — asyncpg implementation.
+# Why: It centralizes persistence access for backend workflows.
+# Uses or links to: backend/app/db/pool.py, backend/app/db/redis.py, backend/app/schema/job_schema.py.
+# Imported or linked from: backend/app/routes/admin_routes.py, backend/app/routes/booking_routes.py, backend/app/routes/chat_routes.py, backend/app/routes/payment_routes.py, backend/app/routes/rating_routes.py, backend/app/services/booking_service.py, backend/app/services/recurring_service.py, backend/tests/test_concurrency.py; 1 more in docs/file-inventory.md.
+
 """
 Job Repository — asyncpg implementation.
 
@@ -7,6 +13,7 @@ validated here using the enum defined in schema/job_schema.py.
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -40,8 +47,10 @@ async def create_job(data: dict[str, Any]) -> dict:
     cols = list(data.keys())
     vals: list[Any] = []
     for k, v in data.items():
-        if k in ("user_id", "janitor_id") and isinstance(v, str):
+        if k in ("user_id", "janitor_id", "series_id", "scan_id") and isinstance(v, str):
             vals.append(uuid.UUID(str(v)))
+        elif k == "extras" and isinstance(v, dict):
+            vals.append(json.dumps(v))
         else:
             vals.append(v)
     placeholders = ", ".join(f"${i + 1}" for i in range(len(vals)))
@@ -69,6 +78,45 @@ async def get_job(job_id: str) -> dict | None:
             "SELECT * FROM jobs WHERE id = $1", uuid.UUID(str(job_id))
         )
     return dict(row) if row else None
+
+
+async def update_job_fields(job_id: str, fields: dict[str, Any]) -> dict:
+    """Update a small allowlisted set of internal job fields."""
+    allowed = {"series_id", "occurrence_index", "payment_due_at", "scan_id", "latitude", "longitude", "address"}
+    safe_fields = {key: value for key, value in fields.items() if key in allowed}
+    if not safe_fields:
+        job = await get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Job not found.")
+        return job
+    clauses = ", ".join(f"{key} = ${index + 2}" for index, key in enumerate(safe_fields))
+    values: list[Any] = [uuid.UUID(str(job_id))]
+    for key, value in safe_fields.items():
+        if key == "series_id" and isinstance(value, str):
+            value = uuid.UUID(value)
+        values.append(value)
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(f"UPDATE jobs SET {clauses} WHERE id = $1 RETURNING *", *values)
+    if not row:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    return dict(row)
+
+
+async def update_job_location(job_id: str, janitor_id: str, latitude: float, longitude: float) -> dict:
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """UPDATE jobs
+               SET janitor_latitude = $3, janitor_longitude = $4,
+                   janitor_location_updated_at = NOW()
+               WHERE id = $1 AND janitor_id = $2 AND status IN ('confirmed', 'in_progress')
+               RETURNING *""",
+            uuid.UUID(str(job_id)), uuid.UUID(str(janitor_id)), latitude, longitude,
+        )
+    if not row:
+        raise HTTPException(status_code=403, detail="Only the assigned janitor can update this active job location.")
+    return dict(row)
 
 
 async def get_user_jobs(

@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Pricing Config Repository.
+# Why: It centralizes persistence access for backend workflows.
+# Uses or links to: backend/app/db/redis.py.
+# Imported or linked from: backend/app/engines/pricing_engine.py, backend/app/routes/admin_routes.py, backend/app/routes/service_routes.py, backend/app/services/booking_service.py, backend/app/services/janitor_service.py, backend/app/services/pricing_service.py, backend/tests/test_booking_transport.py, backend/tests/test_concurrency.py; 1 more in docs/file-inventory.md.
+
 """
 Pricing Config Repository.
 
@@ -26,9 +32,24 @@ DEFAULT_CONFIG: dict[str, float] = {
     "room_rate": 1000,
     "toilet_rate": 500,
     "deep_cleaning_room_rate": 3000,
+    "move_in_cleaning_room_rate": 4500,
+    "post_construction_room_rate": 4500,
     "kitchen_extra": 2000,
     "living_room_extra": 1500,
     "window_cleaning_extra": 1000,
+    "ceiling_fan_extra": 500,
+    "carpet_cleaning_extra": 2000,
+    "refrigerator_extra": 2500,
+    "oven_extra": 2500,
+    "balcony_extra": 1500,
+    "exterior_windows_extra": 2000,
+    "wall_cleaning_extra": 2000,
+    "post_renovation_dust_extra": 3000,
+    "interior_windows_extra": 1500,
+    "paint_speck_removal_extra": 3000,
+    "cabinet_interiors_extra": 1500,
+    "express_turnaround_extra": 1000,
+    "wardrobe_organization_extra": 2500,
     "laundry_per_item": 300,
     "laundry_ironing": 500,
     "laundry_delicates": 100,

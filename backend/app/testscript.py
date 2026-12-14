@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Provides testscript functionality for the JANCO workspace.
+# Why: It groups this functionality for reuse or execution within the project.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+
 from pptx import Presentation
 from pptx.util import Pt
 from pptx.dml.color import RGBColor

@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Selects the mobile navigation stack for authentication, loading, and signed-in screens.
+ * Why: It directs users to the appropriate screens as their session state changes.
+ * Uses or links to: frontend/App/components/ui/OfflineBanner.jsx, frontend/App/constants/theme/ThemeContext.js, frontend/App/hooks/authContext.js, frontend/App/navigation/TabNavigator.jsx, frontend/App/screens/AuthCallbackScreen.jsx, frontend/App/screens/BookingHistoryScreen.jsx, frontend/App/screens/ChatScreen.jsx, frontend/App/screens/Janitor/JanitorDashBoardScreen.jsx; 15 more in docs/file-inventory.md.
+ * Imported or linked from: frontend/App/components/AppContent.jsx.
+ */
+
 /**
  * Root Navigator
  *

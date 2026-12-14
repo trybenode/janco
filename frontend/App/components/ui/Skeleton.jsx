@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the skeleton interface component for the Expo mobile application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: frontend/App/constants/theme/ThemeContext.js.
+ * Imported or linked from: frontend/App/screens/BookingHistoryScreen.jsx, frontend/App/screens/ChatScreen.jsx, frontend/App/screens/Janitor/JanitorScheduleScreen.jsx, frontend/App/screens/JobStatusScreen.jsx, frontend/App/screens/NearbyJanitorsScreen.jsx.
+ */
+
 /**
  * Skeleton — animated placeholder for loading states.
  *

@@ -1,3 +1,10 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Verifies user deletion behavior in the backend test suite.
+# Why: It protects backend behavior against regressions.
+# Uses or links to: backend/app/services/auth_service.py.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Entry point: Discovered by pytest.
+
 from __future__ import annotations
 
 from datetime import datetime, timezone

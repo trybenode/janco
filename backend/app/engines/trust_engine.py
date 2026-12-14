@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Trust Engine — Pure Computation Module.
+# Why: It keeps domain calculations reusable and testable.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: backend/app/routes/rating_routes.py, backend/app/services/verification_service.py, backend/tests/test_trust_engine.py.
+
 """
 Trust Engine — Pure Computation Module.
 

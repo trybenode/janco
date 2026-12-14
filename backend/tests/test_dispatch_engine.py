@@ -1,3 +1,10 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Unit tests for the dispatch engine.
+# Why: It protects backend behavior against regressions.
+# Uses or links to: backend/app/engines/dispatch_engine.py.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Entry point: Discovered by pytest.
+
 """Unit tests for the dispatch engine."""
 
 import math

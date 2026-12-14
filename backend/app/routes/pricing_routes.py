@@ -1,3 +1,10 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Provides pricing HTTP endpoints for the JANCO backend.
+# Why: It exposes server capabilities through the HTTP API.
+# Uses or links to: backend/app/middleware/auth.py, backend/app/schema/job_schema.py, backend/app/services/__init__.py, backend/app/services/pricing_service.py.
+# Imported or linked from: backend/app/main.py.
+# API clients: frontend/api/pricingApi.js, web/lib/api.ts.
+
 """
 Pricing Routes.
 
@@ -19,7 +26,7 @@ router = APIRouter(prefix="/pricing", tags=["Pricing"])
 @router.post("/estimate", response_model=PriceEstimateResponse)
 async def estimate_price(
     payload: PriceEstimateRequest,
-    _user_id: str = Depends(get_current_user),
+    user_id: str = Depends(get_current_user),
 ):
     """Return a price estimate with itemised breakdown.
 
@@ -28,5 +35,5 @@ async def estimate_price(
     """
     return await pricing_service.estimate_price(
         req=payload,
-        distance_km=payload.distance_km,
+        user_id=user_id,
     )

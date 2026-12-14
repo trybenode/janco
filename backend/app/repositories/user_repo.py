@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: User / Profile Repository — asyncpg implementation.
+# Why: It centralizes persistence access for backend workflows.
+# Uses or links to: backend/app/db/pool.py.
+# Imported or linked from: backend/app/routes/admin_routes.py, backend/app/routes/auth_routes.py, backend/app/services/auth_service.py, backend/app/services/notification_service.py.
+
 """
 User / Profile Repository — asyncpg implementation.
 
@@ -9,9 +15,64 @@ or raises on failure.
 from __future__ import annotations
 
 import uuid
+import json
 from typing import Any
 
 from app.db.pool import get_pool
+
+_PROFILE_UPDATE_COLUMNS = frozenset({
+    "full_name", "phone", "avatar_url", "address", "landmark",
+    "lat", "lng", "is_registered",
+})
+
+
+async def upsert_web_push_subscription(user_id: str, payload: Any) -> None:
+    """Upsert one browser subscription scoped to its authenticated user."""
+    data = payload.model_dump() if hasattr(payload, "model_dump") else payload
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            INSERT INTO web_push_subscriptions (user_id, endpoint, p256dh, auth, user_agent, active, last_seen_at)
+            VALUES ($1, $2, $3, $4, $5, TRUE, NOW())
+            ON CONFLICT (user_id, endpoint) DO UPDATE SET
+                p256dh = EXCLUDED.p256dh,
+                auth = EXCLUDED.auth,
+                user_agent = EXCLUDED.user_agent,
+                active = TRUE,
+                last_seen_at = NOW()
+            """,
+            uuid.UUID(str(user_id)), data["endpoint"], data["keys"]["p256dh"],
+            data["keys"]["auth"], data.get("user_agent"),
+        )
+
+
+async def delete_web_push_subscription(user_id: str, endpoint: str) -> None:
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "UPDATE web_push_subscriptions SET active = FALSE, last_seen_at = NOW() WHERE user_id = $1 AND endpoint = $2",
+            uuid.UUID(str(user_id)), endpoint,
+        )
+
+
+async def get_active_web_push_subscriptions(user_id: str) -> list[dict]:
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT id, endpoint, p256dh, auth FROM web_push_subscriptions WHERE user_id = $1 AND active = TRUE",
+            uuid.UUID(str(user_id)),
+        )
+    return [dict(row) for row in rows]
+
+
+async def deactivate_web_push_subscription(subscription_id: str) -> None:
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "UPDATE web_push_subscriptions SET active = FALSE, last_seen_at = NOW() WHERE id = $1",
+            uuid.UUID(str(subscription_id)),
+        )
 
 
 async def create_profile(user_id: str, data: dict[str, Any]) -> dict:
@@ -105,6 +166,11 @@ async def update_profile(user_id: str, data: dict[str, Any]) -> dict | None:
     Returns:
         Updated profile dict or None if not found.
     """
+    unknown = set(data) - _PROFILE_UPDATE_COLUMNS
+    if unknown:
+        raise ValueError("Unsupported profile fields.")
+    if not data:
+        return await get_profile(user_id)
     pool = get_pool()
     set_clauses = ", ".join(f"{k} = ${i + 2}" for i, k in enumerate(data.keys()))
     vals: list[Any] = [uuid.UUID(str(user_id))] + list(data.values())
@@ -116,6 +182,22 @@ async def update_profile(user_id: str, data: dict[str, Any]) -> dict | None:
             *vals,
         )
     return dict(row) if row else None
+
+
+async def get_notification_preferences(user_id: str) -> dict:
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchval("SELECT notification_preferences FROM profiles WHERE id = $1", uuid.UUID(str(user_id)))
+    return dict(row or {"booking": True, "assignment": True, "status": True, "chat": True, "payment": True, "reminders": True})
+
+
+async def update_notification_preferences(user_id: str, updates: dict[str, bool]) -> dict:
+    current = await get_notification_preferences(user_id)
+    current.update(updates)
+    pool = get_pool()
+    async with pool.acquire() as conn:
+        value = await conn.fetchval("UPDATE profiles SET notification_preferences = $2::jsonb WHERE id = $1 RETURNING notification_preferences", uuid.UUID(str(user_id)), json.dumps(current))
+    return dict(value or current)
 
 
 async def anonymize_profile(user_id: str) -> bool:

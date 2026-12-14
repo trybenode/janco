@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Defines tab navigator navigation for the Expo mobile application.
+ * Why: It groups this functionality for reuse or execution within the project.
+ * Uses or links to: frontend/App/components/ui/AppText.jsx, frontend/App/constants/theme/ThemeContext.js, frontend/App/hooks/authContext.js, frontend/App/screens/BookingHistoryScreen.jsx, frontend/App/screens/BookingScreen.jsx, frontend/App/screens/HomeScreen.jsx, frontend/App/screens/Janitor/JanitorDashBoardScreen.jsx, frontend/App/screens/Janitor/JanitorScheduleScreen.jsx; 1 more in docs/file-inventory.md.
+ * Imported or linked from: frontend/App/navigation/RootNavigator.jsx.
+ */
+
 import React from "react";
 import { TouchableOpacity, View } from "react-native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";

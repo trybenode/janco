@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Email Service — Resend integration.
+# Why: It keeps business workflows separate from HTTP handlers.
+# Uses or links to: backend/app/config.py.
+# Imported or linked from: backend/app/routes/admin_routes.py, backend/app/services/auth_service.py, backend/app/services/notification_service.py.
+
 """
 Email Service — Resend integration.
 
@@ -37,6 +43,11 @@ _RESEND_URL = "https://api.resend.com/emails"
 _APP_URL = "https://janco.app"  # Update once custom domain is live
 
 
+def _escape(value: object) -> str:
+    """Encode dynamic values before placing them in email HTML contexts."""
+    return _html.escape(str(value), quote=True)
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Internal HTTP helper
 # ─────────────────────────────────────────────────────────────────────────────
@@ -48,13 +59,9 @@ async def _send(to: str, subject: str, html: str) -> bool:
     Logs a warning (not an exception) so caller is never blocked.
     """
     if not settings.RESEND_API_KEY:
-        # Development fallback — print to stdout
-        log.info(
-            "[EMAIL DEV MODE] To: %s | Subject: %s\n%s",
-            to,
-            subject,
-            html,
-        )
+        # Development fallback. Never log the rendered HTML: reset and
+        # verification emails contain bearer tokens in their links.
+        log.info("[EMAIL DEV MODE] Email queued | recipient=%s | subject=%s", to, subject)
         return True
 
     payload = {
@@ -117,7 +124,7 @@ def _base_template(title: str, body_html: str) -> str:
         <body>
           <div class="card">
             <div class="logo">JANCO</div>
-            <h2>{title}</h2>
+            <h2>{_escape(title)}</h2>
             {body_html}
             <div class="footer">© 2026 JANCO. All rights reserved.</div>
           </div>
@@ -142,9 +149,9 @@ async def send_password_reset(email: str, raw_token: str, full_name: str = "") -
         raw_token: Plain-text reset token (not the hash).
         full_name: Optional display name for personalisation.
     """
-    name = full_name.split()[0] if full_name else "there"
-    reset_url = f"{_APP_URL}/reset-password?token={raw_token}"
-    deep_link = f"janco://reset-password?token={raw_token}"
+    name = _escape(full_name.split()[0] if full_name else "there")
+    reset_url = _escape(f"{_APP_URL}/reset-password?token={raw_token}")
+    deep_link = _escape(f"janco://reset-password?token={raw_token}")
 
     body = f"""\
         <p>Hi {name},</p>
@@ -172,9 +179,9 @@ async def send_email_verification(email: str, raw_token: str, full_name: str = "
         raw_token: Plain-text verification token.
         full_name: Optional display name.
     """
-    name = full_name.split()[0] if full_name else "there"
-    verify_url = f"{_APP_URL}/verify-email?token={raw_token}"
-    deep_link = f"janco://verify-email?token={raw_token}"
+    name = _escape(full_name.split()[0] if full_name else "there")
+    verify_url = _escape(f"{_APP_URL}/verify-email?token={raw_token}")
+    deep_link = _escape(f"janco://verify-email?token={raw_token}")
 
     body = f"""\
         <p>Hi {name},</p>
@@ -203,8 +210,8 @@ async def send_job_completed(
 
     Email is the JANCO channel reserved for the completion event.
     """
-    name = full_name.split()[0] if full_name else "there"
-    service_label = service_type.replace("_", " ").title()
+    name = _escape(full_name.split()[0] if full_name else "there")
+    service_label = _escape(service_type.replace("_", " ").title())
 
     body = f"""\
         <p>Hi {name},</p>
@@ -213,7 +220,7 @@ async def send_job_completed(
         <p>Please take a moment to rate your janitor — your feedback keeps the
            JANCO community trustworthy and helps great janitors stand out.</p>
         <p style="margin-top:16px;font-size:13px;color:#71717a;">
-          Booking ID: {job_id[:8]}…
+           Booking ID: {_escape(job_id[:8])}…
         </p>
         <p>Thank you for choosing JANCO!</p>
     """
@@ -286,8 +293,8 @@ async def send_booking_confirmation(
         scheduled_time: e.g. "09:00".
         price: Price in Naira (integer).
     """
-    name = full_name.split()[0] if full_name else "there"
-    service_label = service_type.replace("_", " ").title()
+    name = _escape(full_name.split()[0] if full_name else "there")
+    service_label = _escape(service_type.replace("_", " ").title())
     formatted_price = f"₦{price:,}"
 
     body = f"""\
@@ -297,13 +304,13 @@ async def send_booking_confirmation(
           <tr><td style="padding:6px 0;color:#71717a;">Service</td>
               <td style="padding:6px 0;font-weight:600;">{service_label}</td></tr>
           <tr><td style="padding:6px 0;color:#71717a;">Date</td>
-              <td style="padding:6px 0;font-weight:600;">{scheduled_date}</td></tr>
+              <td style="padding:6px 0;font-weight:600;">{_escape(scheduled_date)}</td></tr>
           <tr><td style="padding:6px 0;color:#71717a;">Time</td>
-              <td style="padding:6px 0;font-weight:600;">{scheduled_time}</td></tr>
+              <td style="padding:6px 0;font-weight:600;">{_escape(scheduled_time)}</td></tr>
           <tr><td style="padding:6px 0;color:#71717a;">Total</td>
               <td style="padding:6px 0;font-weight:600;">{formatted_price}</td></tr>
           <tr><td style="padding:6px 0;color:#71717a;">Booking ID</td>
-              <td style="padding:6px 0;font-size:12px;color:#71717a;">{job_id[:8]}…</td></tr>
+              <td style="padding:6px 0;font-size:12px;color:#71717a;">{_escape(job_id[:8])}…</td></tr>
         </table>
         <p style="margin-top:16px;">You will receive a push notification when a janitor
            is assigned to your booking.</p>

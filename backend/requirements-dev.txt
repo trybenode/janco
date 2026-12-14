@@ -1,0 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Lists Python dependencies for backend development and testing.
+# Why: It makes the required Python environment reproducible.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+
+-r requirements.txt
+pytest>=8.3,<10
+pytest-asyncio>=0.24,<2

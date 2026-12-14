@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: JANCO Backend Configuration.
+# Why: It groups this functionality for reuse or execution within the project.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: backend/app/db/pool.py, backend/app/main.py, backend/app/middleware/rate_limiter.py, backend/app/repositories/token_repo.py, backend/app/routes/auth_routes.py, backend/app/routes/legal_routes.py, backend/app/routes/payment_routes.py, backend/app/routes/verification_routes.py; 9 more in docs/file-inventory.md.
+
 """
 JANCO Backend Configuration.
 
@@ -48,10 +54,38 @@ class _Settings:
         # Rate-limit defaults (requests per minute)
         self.RATE_LIMIT_GENERAL: int = int(os.getenv("RATE_LIMIT_GENERAL", "100"))
         self.RATE_LIMIT_AUTH: int = int(os.getenv("RATE_LIMIT_AUTH", "5"))
+        self.RATE_LIMIT_QUOTE: int = int(os.getenv("RATE_LIMIT_QUOTE", "30"))
+        self.RATE_LIMIT_BOOKING: int = int(os.getenv("RATE_LIMIT_BOOKING", "20"))
+        self.RATE_LIMIT_PAYMENT: int = int(os.getenv("RATE_LIMIT_PAYMENT", "15"))
+        self.RATE_LIMIT_CHAT: int = int(os.getenv("RATE_LIMIT_CHAT", "60"))
+        self.RATE_LIMIT_VERIFICATION: int = int(os.getenv("RATE_LIMIT_VERIFICATION", "10"))
+        self.RATE_LIMIT_PUSH: int = int(os.getenv("RATE_LIMIT_PUSH", "20"))
+        self.RATE_LIMIT_WAITLIST: int = int(os.getenv("RATE_LIMIT_WAITLIST", "10"))
 
         # Payment (Paystack)
         self.PAYSTACK_SECRET_KEY: str = os.getenv("PAYSTACK_SECRET_KEY", "")
         self.PAYSTACK_WEBHOOK_SECRET: str = os.getenv("PAYSTACK_WEBHOOK_SECRET", "")
+
+        # Browser session / push security.  The PWA uses the HttpOnly refresh
+        # cookie; Expo continues to receive the JSON token response.
+        self.WEB_AUTH_COOKIE_NAME: str = os.getenv("WEB_AUTH_COOKIE_NAME", "janco_refresh")
+        raw_same_site = os.getenv("WEB_AUTH_COOKIE_SAMESITE", "lax").strip().lower()
+        self.WEB_AUTH_COOKIE_SAMESITE: str = (
+            raw_same_site if raw_same_site in {"lax", "strict", "none"} else "lax"
+        )
+        self.WEB_AUTH_COOKIE_SECURE: bool = os.getenv("WEB_AUTH_COOKIE_SECURE", "false").lower() == "true"
+        self.WEB_PUSH_VAPID_PRIVATE_KEY: str = os.getenv("WEB_PUSH_VAPID_PRIVATE_KEY", "")
+        self.WEB_PUSH_VAPID_PUBLIC_KEY: str = os.getenv("WEB_PUSH_VAPID_PUBLIC_KEY", "")
+        self.WEB_PUSH_VAPID_SUBJECT: str = os.getenv("WEB_PUSH_VAPID_SUBJECT", "mailto:support@janco.app")
+        self.DOJAH_WEBHOOK_SECRET: str = os.getenv("DOJAH_WEBHOOK_SECRET", "")
+
+        # Address resolution and server-side transport pricing.
+        self.GEOCODING_PROVIDER: str = os.getenv("GEOCODING_PROVIDER", "google").lower()
+        self.GEOCODING_API_KEY: str = os.getenv("GEOCODING_API_KEY", "")
+        self.GEOCODING_COUNTRY: str = os.getenv("GEOCODING_COUNTRY", "NG")
+        self.GEOCODING_TIMEOUT_SECONDS: float = float(os.getenv("GEOCODING_TIMEOUT_SECONDS", "8"))
+        self.SERVICE_ORIGIN_LAT: float | None = self._optional_float("SERVICE_ORIGIN_LAT")
+        self.SERVICE_ORIGIN_LNG: float | None = self._optional_float("SERVICE_ORIGIN_LNG")
 
         # Email (Resend)
         self.RESEND_API_KEY: str = os.getenv("RESEND_API_KEY", "")
@@ -90,6 +124,16 @@ class _Settings:
                 f"Add it to backend/.env and restart."
             )
         return value
+
+    @staticmethod
+    def _optional_float(name: str) -> float | None:
+        value = os.getenv(name, "").strip()
+        if not value:
+            return None
+        try:
+            return float(value)
+        except ValueError as exc:
+            raise RuntimeError(f"{name} must be a number when configured.") from exc
 
 
 settings = _Settings()

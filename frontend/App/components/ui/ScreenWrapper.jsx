@@ -1,3 +1,11 @@
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Provides the screen wrapper interface component for the Expo mobile application.
+ * Why: It keeps shared interface behavior reusable and consistent.
+ * Uses or links to: frontend/App/components/ui/AppHeader.jsx, frontend/App/components/ui/BottomNavBar.jsx, frontend/App/constants/theme/ThemeContext.js, frontend/App/constants/theme/index.js.
+ * Imported or linked from: frontend/App/screens/BookingHistoryScreen.jsx, frontend/App/screens/BookingScreen.jsx, frontend/App/screens/HomeScreen.jsx, frontend/App/screens/Janitor/JanitorDashBoardScreen.jsx, frontend/App/screens/Janitor/JanitorRegistrationScreen.jsx, frontend/App/screens/Janitor/JanitorScheduleScreen.jsx, frontend/App/screens/Janitor/JanitorStatusScreen.jsx, frontend/App/screens/Janitor/VerificationScreen.jsx; 13 more in docs/file-inventory.md.
+ */
+
 import React from 'react';
 import {
   KeyboardAvoidingView,

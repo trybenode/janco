@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Lists Python dependencies for the backend runtime.
+# Why: It makes the required Python environment reproducible.
+# Uses or links to: None identified by static analysis; framework, runtime, or external consumers may exist.
+# Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+
 annotated-doc==0.0.4
 annotated-types==0.7.0
 anyio==4.12.1
@@ -49,5 +55,6 @@ typing_extensions==4.15.0
 urllib3==2.6.3
 uvicorn==0.41.0
 websockets==15.0.1
+pywebpush>=2.0,<3
 yarl==1.23.0
 zstandard==0.25.0

@@ -1,3 +1,9 @@
+# JANCO FILE DOCUMENTATION
+# Purpose: Provides legal HTTP endpoints for the JANCO backend.
+# Why: It exposes server capabilities through the HTTP API.
+# Uses or links to: backend/app/config.py, backend/app/legal/privacy_v1.md, backend/app/legal/terms_v1.md.
+# Imported or linked from: backend/app/main.py.
+
 """
 Legal Routes.
 

@@ -1,4 +1,13 @@
 "use client";
+/*
+ * JANCO FILE DOCUMENTATION
+ * Purpose: Defines the /dashboard/pricing page for the admin application.
+ * Why: It makes this interface available through the application router.
+ * Uses or links to: janco-admin/components/ui/Skeleton.tsx, janco-admin/hooks/usePricing.ts, janco-admin/lib/api.ts, janco-admin/lib/utils.ts.
+ * Imported or linked from: None identified by static analysis; framework, runtime, or external consumers may exist.
+ * Entry point: Framework-discovered Next.js entry point.
+ */
+
 
 import { useState, useEffect } from "react";
 import { usePricing, useUpdatePricing } from "@/hooks/usePricing";
